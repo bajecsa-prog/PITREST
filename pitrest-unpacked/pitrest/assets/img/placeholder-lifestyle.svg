@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" role="img" aria-label="Placeholder: Lifestyle photo: resting a brisket">
+  <rect width="100%" height="100%" fill="#f4f4f4"/>
+  <rect x="2" y="2" width="1196" height="896" fill="none" stroke="#c8c8c8" stroke-width="2" stroke-dasharray="10 8"/>
+  <text x="50%" y="46%" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="54" font-weight="600" letter-spacing="4" fill="#111">PHOTO NEEDED</text>
+  <text x="50%" y="54%" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="30" fill="#555">Lifestyle photo: resting a brisket</text>
+</svg>
