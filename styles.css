@@ -85,3 +85,11 @@
  .photo-gallery .gallery-buy{min-height:62px}
  .product-info{padding:0 2px}
 }
+
+/* Purchase button belongs with the order controls, below quantity */
+.photo-gallery .gallery-buy{display:none!important}
+.product-info .order-buy{display:flex!important;width:100%;min-height:62px;align-items:center;justify-content:center;gap:12px;margin:20px 0 14px;border-radius:12px;font-size:17px}
+@media(max-width:760px){
+ .product-grid{grid-template-columns:1fr;gap:22px}
+ .product-info .order-buy{margin:18px 0 12px}
+}
