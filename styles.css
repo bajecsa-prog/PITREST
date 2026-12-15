@@ -39,3 +39,9 @@
  .gallery-thumbs{gap:6px}
  .gallery-thumbs img{height:66px}
 }
+
+/* One clear purchase-preview CTA directly beneath the first product photo */
+.hero-buy,.hero-add{display:none!important}
+.gallery-buy{display:block;width:100%;min-height:58px;margin:0 0 4px;font-size:16px;letter-spacing:.01em;box-shadow:0 8px 20px #d66b3b25}
+.gallery-buy b{font-size:19px;margin-left:8px}
+.product-info .add{display:none!important}
