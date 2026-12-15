@@ -18,7 +18,8 @@
   function openCart(open) { panel.classList.toggle('open', open); shade.classList.toggle('show', open); panel.setAttribute('aria-hidden', String(!open)); }
   $('minus').addEventListener('click', () => { qty = Math.max(1, qty - 1); qtyOut.value = qty; qtyOut.textContent = qty; });
   $('plus').addEventListener('click', () => { qty = Math.min(10, qty + 1); qtyOut.value = qty; qtyOut.textContent = qty; });
-  function addToBag(amount) { cart = Math.min(99, cart + amount); save(); openCart(true); }\n  $('add').addEventListener('click', () => addToBag(qty));\n  $('heroAdd').addEventListener('click', () => addToBag(1));
+  function addToBag(amount) { cart = Math.min(99, cart + amount); save(); openCart(true); }
+  $('galleryAdd').addEventListener('click', () => addToBag(qty));
   $('cartOpen').addEventListener('click', () => openCart(true));
   $('cartClose').addEventListener('click', () => openCart(false));
   shade.addEventListener('click', () => openCart(false));
