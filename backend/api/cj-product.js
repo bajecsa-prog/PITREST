@@ -5,7 +5,8 @@ module.exports = async function handler(req, res) {
     res.setHeader("Access-Control-Allow-Origin", allowedOrigin);
     res.setHeader("Vary", "Origin");
   }
-  // Brief edge caching reduces repeated supplier API calls while keeping stock reasonably fresh.\n  res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=60");
+  // Brief edge caching reduces repeated supplier API calls while keeping stock reasonably fresh.
+  res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=60");
   res.setHeader("Content-Type", "application/json; charset=utf-8");
 
   if (req.method === "OPTIONS") {
