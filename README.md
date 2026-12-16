@@ -28,10 +28,12 @@ This is a storefront and Sandbox development project, not a live store.
 - Cart interactions are implemented locally in the browser.
 - CJ endpoints perform read-only product, inventory and shipping checks.
 - PayPal integration is Sandbox-only and restricted to the dedicated Vercel preview origin.
-- A sandbox-only PostgreSQL schema draft is in `backend/db/schema.sql`.
-- No database is connected.
-- No verified PayPal webhook handler or durable order capture is implemented.
-- No CJ supplier orders or automatic fulfillment are implemented.
+- Neon database branch `petease-sandbox` contains sandbox-only order and event tables.
+- Vercel `DATABASE_URL` is a Secret scoped only to Preview deployments for the `paypal-sandbox-checkout` branch.
+- PayPal Sandbox create/capture handlers now persist order records in Neon on the development branch.
+- GitHub Actions dependency and syntax checks have passed on the latest verified commit.
+- The latest code still needs a fresh Vercel deployment and an end-to-end Sandbox test; the Vercel daily deployment quota was reached.
+- No verified PayPal webhook handler or CJ supplier order/fulfillment integration is implemented.
 - Production checkout remains disabled.
 
 ## Files
@@ -40,7 +42,7 @@ This is a storefront and Sandbox development project, not a live store.
 - `styles.css` — responsive styles
 - `app.js` — cart interactions and preview-only Sandbox test UI
 - `backend/api/` — serverless API handlers
-- `backend/db/schema.sql` — sandbox-only order database schema draft
+- `backend/db/schema.sql` — sandbox-only order database schema
 
 ## Run locally
 
@@ -48,6 +50,6 @@ No frontend build step is required. Open `index.html` in a browser or serve the 
 
 ## Before any real launch
 
-An authorized adult must handle the business, database, payment provider, legal/compliance and customer-support setup. The project still needs a selected database provider, verified payment webhooks, durable order persistence, destination-specific shipping and inventory checks, supplier fulfillment, tracking, refunds and published policies.
+An authorized adult must handle the business, payment provider, legal/compliance and customer-support setup. The project still needs verified payment webhooks, refund/reconciliation workflows, destination-specific shipping and inventory checks, supplier fulfillment, tracking, and published policies.
 
 Never put API keys or payment secrets in frontend code, GitHub commits or chat. Do not enable live payments or place real supplier orders as part of this development work.
