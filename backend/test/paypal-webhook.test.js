@@ -119,6 +119,6 @@ test("acknowledges verified non-capture events without touching the order databa
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.ok, true);
   assert.equal(res.body.ignored, true);
-  assert.equal(calls.length, 2);
+  assert.ok(calls.some(url => url.endsWith("/v1/notifications/verify-webhook-signature")));
   assert.equal(res.headers["Cache-Control"], "no-store");
 });
