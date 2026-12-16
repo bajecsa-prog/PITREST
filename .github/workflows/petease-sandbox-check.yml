@@ -33,9 +33,13 @@ jobs:
           node --check backend/api/paypal-config.js
           node --check backend/api/paypal-create-order.js
           node --check backend/api/paypal-capture-order.js
+          node --check backend/api/orders.js
+          node --check backend/api/cj-health.js
+          node --check backend/api/cj-product.js
       - name: Confirm production checkout stays disabled
         run: |
           grep -q 'CHECKOUT_NOT_CONFIGURED' backend/api/orders.js
           grep -q 'checkout.disabled = true' app.js
           grep -q 'if (!isSandboxPreview) return;' app.js
           grep -q "CHECK (environment = 'sandbox')" backend/db/schema.sql
+          ! grep -R -q 'api-m.paypal.com' backend/api/paypal-*.js
