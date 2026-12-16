@@ -27,10 +27,10 @@ async function getAccessToken() {
 }
 
 module.exports = async function handler(req, res) {
-  const allowedOrigin = "https://bajecsa-prog.github.io";
+  const allowedOrigins = ["https://bajecsa-prog.github.io", "https://petease-preview.vercel.app"];
   const origin = req.headers.origin;
-  if (origin === allowedOrigin) {
-    res.setHeader("Access-Control-Allow-Origin", allowedOrigin);
+  if (allowedOrigins.includes(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Vary", "Origin");
   }
   res.setHeader("Cache-Control", "no-store");
@@ -43,7 +43,7 @@ module.exports = async function handler(req, res) {
     res.setHeader("Allow", "POST, OPTIONS");
     return res.status(405).json({ ok: false, error: "Method not allowed" });
   }
-  if (origin !== allowedOrigin) return res.status(403).json({ ok: false, error: "Origin not allowed" });
+  if (!allowedOrigins.includes(origin)) return res.status(403).json({ ok: false, error: "Origin not allowed" });
 
   const quantity = Number(req.body?.quantity);
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
