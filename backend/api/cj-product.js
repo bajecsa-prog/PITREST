@@ -72,7 +72,8 @@ module.exports = async function handler(req, res) {
     // CJ's product details endpoint can omit variants, so query them separately.
     const variantsUrl = new URL(base + "/product/variant/query");
     variantsUrl.searchParams.set("pid", productId);
-    variantsUrl.searchParams.set("countryCode", countryCode);
+    // Do not pass countryCode here: CJ then filters out variants without US stock.
+    // Fetch the complete variant list, then attach US inventory separately below.
     const variantsResponse = await fetch(variantsUrl, {
       method: "GET",
       headers: { "CJ-Access-Token": token },
