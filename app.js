@@ -2,6 +2,8 @@
   'use strict';
 
   const PRICE = 17.99;
+  const SANDBOX_PREVIEW_ORIGIN = 'https://petease-preview-git-paypal-sandbox-checkout-bajecsa-4544.vercel.app';
+  const isSandboxPreview = window.location.origin === SANDBOX_PREVIEW_ORIGIN;
   const KEY = 'petease-cart-v1';
   const MAX_CART = 99;
   let qty = 1;
@@ -132,6 +134,8 @@
   // Optional PayPal v6 sandbox only. This remains unavailable unless the
   // server has explicit sandbox credentials and PAYPAL_SANDBOX_ENABLED=true.
   async function initPayPalSandbox() {
+    // Never expose the sandbox payment test UI on the public GitHub Pages storefront.
+    if (!isSandboxPreview) return;
     const mount = $('paypalSandbox');
     const status = $('paypalSandboxStatus');
     const buttonHost = $('paypalSandboxButton');
