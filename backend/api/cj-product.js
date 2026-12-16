@@ -133,6 +133,62 @@ module.exports = async function handler(req, res) {
       };
     });
 
+    // Read-only shipping estimate for one unit to a generic US test ZIP.
+    // CJ's documented simple freight endpoint accepts country codes, ZIP and variant ID.
+    const selectedVariant = variantsResult.data.find((variant) => variant.variantSku === suppliedSku);
+    let shippingCheck = {
+      checked: false,
+      destination: { countryCode: "US", zip: "10001", city: "New York", state: "New York" },
+      originCountryCode: "CN",
+      quantity: 1,
+      options: [],
+      code: "CJ_VARIANT_FOR_SHIPPING_NOT_FOUND"
+    };
+
+    if (selectedVariant?.vid) {
+      try {
+        const freightResponse = await fetch(base + "/logistic/freightCalculate", {
+          method: "POST",
+          headers: {
+            "CJ-Access-Token": token,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            startCountryCode: "CN",
+            endCountryCode: "US",
+            zip: "10001",
+            products: [{ vid: String(selectedVariant.vid), quantity: 1 }]
+          }),
+          signal: AbortSignal.timeout(25000)
+        });
+        const freightResult = await freightResponse.json().catch(() => null);
+        if (freightResponse.ok && freightResult?.code === 200 &&
+            freightResult?.result !== false && Array.isArray(freightResult?.data)) {
+          shippingCheck = {
+            checked: true,
+            destination: { countryCode: "US", zip: "10001", city: "New York", state: "New York" },
+            originCountryCode: "CN",
+            quantity: 1,
+            options: freightResult.data.map((option) => ({
+              method: option.logisticName || null,
+              shippingUsd: Number.isFinite(Number(option.logisticPrice)) ? Number(option.logisticPrice) : null,
+              estimatedDays: option.logisticAging || null,
+              taxesUsd: Number.isFinite(Number(option.taxesFee)) ? Number(option.taxesFee) : null,
+              customsFeeUsd: Number.isFinite(Number(option.clearanceOperationFee)) ? Number(option.clearanceOperationFee) : null,
+              totalShippingUsd: Number.isFinite(Number(option.totalPostageFee)) ? Number(option.totalPostageFee) : null
+            })),
+            code: 200
+          };
+        } else {
+          shippingCheck.code = Number.isInteger(freightResult?.code) ? freightResult.code : "CJ_FREIGHT_CALCULATION_FAILED";
+          shippingCheck.message = typeof freightResult?.message === "string" ? freightResult.message : "CJ did not return shipping options.";
+        }
+      } catch {
+        shippingCheck.code = "CJ_FREIGHT_REQUEST_FAILED";
+        shippingCheck.message = "CJ shipping estimate request failed or timed out.";
+      }
+    }
+
     return res.status(200).json({
       ok: true,
       authenticated: true,
@@ -141,6 +197,7 @@ module.exports = async function handler(req, res) {
       suppliedSku,
       countryCode,
       inventoryChecked: inventoryAvailable,
+      shippingCheck,
       product: {
         productId: product.pid,
         productSku: product.productSku || null,
