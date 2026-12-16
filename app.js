@@ -1,5 +1,5 @@
 (() => {
-  const PRICE = 19.99;
+  const PRICE = 17.99;
   const KEY = 'petease-cart-v1';
   let qty = 1;
   let cart = 0;
