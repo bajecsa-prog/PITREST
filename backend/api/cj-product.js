@@ -68,19 +68,63 @@ module.exports = async function handler(req, res) {
     }
 
     const product = result.data;
-    const variants = Array.isArray(product.variants) ? product.variants : [];
-    const safeVariants = variants.map((variant) => ({
+
+    // CJ's product details endpoint can omit variants, so query them separately.
+    const variantsUrl = new URL(base + "/product/variant/query");
+    variantsUrl.searchParams.set("pid", productId);
+    variantsUrl.searchParams.set("countryCode", countryCode);
+    const variantsResponse = await fetch(variantsUrl, {
+      method: "GET",
+      headers: { "CJ-Access-Token": token },
+      signal: AbortSignal.timeout(20000)
+    });
+    const variantsResult = await variantsResponse.json().catch(() => null);
+    if (!variantsResponse.ok || variantsResult?.code !== 200 ||
+        variantsResult?.result === false || !Array.isArray(variantsResult?.data)) {
+      return res.status(502).json({
+        ok: false,
+        authenticated: true,
+        found: true,
+        code: Number.isInteger(variantsResult?.code) ? variantsResult.code : "CJ_VARIANT_QUERY_FAILED",
+        message: typeof variantsResult?.message === "string" ? variantsResult.message :
+          "CJ found the product, but did not return its variants.",
+        productId,
+        checkout: "disabled"
+      });
+    }
+
+    // Fetch stock per variant using CJ's product inventory-by-ID endpoint.
+    const inventoryUrl = new URL(base + "/product/stock/getInventoryByPid");
+    inventoryUrl.searchParams.set("pid", productId);
+    const inventoryResponse = await fetch(inventoryUrl, {
+      method: "GET",
+      headers: { "CJ-Access-Token": token },
+      signal: AbortSignal.timeout(20000)
+    });
+    const inventoryResult = await inventoryResponse.json().catch(() => null);
+    const inventoryAvailable = inventoryResponse.ok &&
+      inventoryResult?.code === 200 && inventoryResult?.result !== false;
+    const inventoryByVid = new Map(
+      (Array.isArray(inventoryResult?.data?.variantInventories)
+        ? inventoryResult.data.variantInventories : [])
+        .map((entry) => [String(entry.vid), Array.isArray(entry.inventory) ? entry.inventory : []])
+    );
+
+    const safeVariants = variantsResult.data.map((variant) => ({
       variantSku: variant.variantSku || null,
       variantName: variant.variantNameEn || null,
       variantKey: variant.variantKey || null,
       variantId: variant.vid || null,
       priceUsd: Number.isFinite(Number(variant.variantSellPrice)) ? Number(variant.variantSellPrice) : null,
-      inventoryByCountry: (Array.isArray(variant.inventories) ? variant.inventories : []).map((item) => ({
-        countryCode: item.countryCode || null,
-        totalInventory: Number.isFinite(Number(item.totalInventory)) ? Number(item.totalInventory) : null,
-        cjInventory: Number.isFinite(Number(item.cjInventory)) ? Number(item.cjInventory) : null,
-        verifiedWarehouse: item.verifiedWarehouse ?? null
-      }))
+      inventoryByCountry: (inventoryByVid.get(String(variant.vid)) || [])
+        .filter((item) => item.countryCode === countryCode)
+        .map((item) => ({
+          countryCode: item.countryCode || null,
+          totalInventory: Number.isFinite(Number(item.totalInventory)) ? Number(item.totalInventory) : null,
+          cjInventory: Number.isFinite(Number(item.cjInventory)) ? Number(item.cjInventory) : null,
+          factoryInventory: Number.isFinite(Number(item.factoryInventory)) ? Number(item.factoryInventory) : null,
+          verifiedWarehouse: item.verifiedWarehouse ?? null
+        }))
     }));
 
     return res.status(200).json({
@@ -90,6 +134,7 @@ module.exports = async function handler(req, res) {
       matchedBy: "CJ product page ID",
       suppliedSku,
       countryCode,
+      inventoryChecked: inventoryAvailable,
       product: {
         productId: product.pid,
         productSku: product.productSku || null,
