@@ -40,6 +40,7 @@ jobs:
           node --check backend/api/orders.js
           node --check backend/api/cj-health.js
           node --check backend/api/cj-product.js
+          node --check backend/api/cj-order-status.js
       - name: Confirm production checkout stays disabled
         run: |
           grep -q 'CHECKOUT_NOT_CONFIGURED' backend/api/orders.js
