@@ -9,7 +9,13 @@ Separate serverless API project for the PetEase storefront.
 - `GET /api/cj-product` — read-only lookup of PetEase by CJ product ID; fetches all variants, attaches available inventory data, and requests an example US shipping quote. It never creates an order or returns access tokens.
 - `POST /api/orders` — deliberately returns HTTP 503 until the complete order flow is implemented.
 
-## Current commercial readiness\n\n- Store price shown: USD 17.99.\n- Example supplier cost for one White / Orange unit shipped by CJPacket Ordinary to New York, NY 10001: USD 8.66 (USD 1.39 product + USD 7.27 shipping). This is an example only; destination-specific quotes can differ.\n- The resulting USD 9.33 difference is gross margin before payment fees, taxes, refunds, advertising, and other expenses.\n\n## Safety status
+## Current commercial readiness
+
+- Store price shown: USD 17.99.
+- Example supplier cost for one White / Orange unit shipped by CJPacket Ordinary to New York, NY 10001: USD 8.66 (USD 1.39 product + USD 7.27 shipping). This is an example only; destination-specific quotes can differ.
+- The resulting USD 9.33 difference is gross margin before payment fees, taxes, refunds, advertising, and other expenses.
+
+## Safety status
 
 Checkout remains disabled. The product lookup is read-only. This API does not accept paid orders, collect payment details, or create CJ fulfillment orders.
 
