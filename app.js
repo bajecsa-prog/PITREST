@@ -49,7 +49,6 @@
     panel.classList.toggle('open', open);
     shade.classList.toggle('show', open);
     panel.setAttribute('aria-hidden', String(!open));
-    document.body.classList.toggle('cart-open', open);
     if (open) $('cartClose').focus();
     else $('cartOpen').focus();
   }
