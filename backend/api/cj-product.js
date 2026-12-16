@@ -94,39 +94,51 @@ module.exports = async function handler(req, res) {
       });
     }
 
-    // Fetch stock per variant using CJ's product inventory-by-ID endpoint.
-    const inventoryUrl = new URL(base + "/product/stock/getInventoryByPid");
-    inventoryUrl.searchParams.set("pid", productId);
-    const inventoryResponse = await fetch(inventoryUrl, {
-      method: "GET",
-      headers: { "CJ-Access-Token": token },
-      signal: AbortSignal.timeout(20000)
-    });
-    const inventoryResult = await inventoryResponse.json().catch(() => null);
-    const inventoryAvailable = inventoryResponse.ok &&
-      inventoryResult?.code === 200 && inventoryResult?.result !== false;
-    const inventoryByVid = new Map(
-      (Array.isArray(inventoryResult?.data?.variantInventories)
-        ? inventoryResult.data.variantInventories : [])
-        .map((entry) => [String(entry.vid), Array.isArray(entry.inventory) ? entry.inventory : []])
-    );
-
-    const safeVariants = variantsResult.data.map((variant) => ({
-      variantSku: variant.variantSku || null,
-      variantName: variant.variantNameEn || null,
-      variantKey: variant.variantKey || null,
-      variantId: variant.vid || null,
-      priceUsd: Number.isFinite(Number(variant.variantSellPrice)) ? Number(variant.variantSellPrice) : null,
-      inventoryByCountry: (inventoryByVid.get(String(variant.vid)) || [])
-        .filter((item) => item.countryCode === countryCode)
-        .map((item) => ({
-          countryCode: item.countryCode || null,
-          totalInventory: Number.isFinite(Number(item.totalInventory)) ? Number(item.totalInventory) : null,
-          cjInventory: Number.isFinite(Number(item.cjInventory)) ? Number(item.cjInventory) : null,
-          factoryInventory: Number.isFinite(Number(item.factoryInventory)) ? Number(item.factoryInventory) : null,
-          verifiedWarehouse: item.verifiedWarehouse ?? null
-        }))
+    // Query stock directly by each variant ID. CJ returns an array of warehouse
+    // rows with totalInventoryNum / cjInventoryNum / factoryInventoryNum.
+    const variants = variantsResult.data.slice(0, 20);
+    const stockResults = await Promise.all(variants.map(async (variant) => {
+      if (!variant.vid) return { vid: null, ok: false, rows: [] };
+      try {
+        const stockUrl = new URL(base + "/product/stock/queryByVid");
+        stockUrl.searchParams.set("vid", String(variant.vid));
+        const stockResponse = await fetch(stockUrl, {
+          method: "GET",
+          headers: { "CJ-Access-Token": token },
+          signal: AbortSignal.timeout(15000)
+        });
+        const stockResult = await stockResponse.json().catch(() => null);
+        if (!stockResponse.ok || stockResult?.code !== 200 ||
+            stockResult?.result === false || !Array.isArray(stockResult?.data)) {
+          return { vid: String(variant.vid), ok: false, rows: [] };
+        }
+        return { vid: String(variant.vid), ok: true, rows: stockResult.data };
+      } catch {
+        return { vid: String(variant.vid), ok: false, rows: [] };
+      }
     }));
+    const stockByVid = new Map(stockResults.map((entry) => [entry.vid, entry]));
+    const inventoryAvailable = variants.length > 0 &&
+      stockResults.length === variants.length &&
+      stockResults.every((entry) => entry.ok);
+
+    const safeVariants = variants.map((variant) => {
+      const stock = stockByVid.get(String(variant.vid));
+      return {
+        variantSku: variant.variantSku || null,
+        variantName: variant.variantNameEn || null,
+        variantKey: variant.variantKey || null,
+        variantId: variant.vid || null,
+        priceUsd: Number.isFinite(Number(variant.variantSellPrice)) ? Number(variant.variantSellPrice) : null,
+        inventoryByCountry: (stock?.rows || []).map((item) => ({
+          countryCode: item.countryCode || null,
+          warehouse: item.areaEn || null,
+          totalInventory: Number.isFinite(Number(item.totalInventoryNum)) ? Number(item.totalInventoryNum) : null,
+          cjInventory: Number.isFinite(Number(item.cjInventoryNum)) ? Number(item.cjInventoryNum) : null,
+          factoryInventory: Number.isFinite(Number(item.factoryInventoryNum)) ? Number(item.factoryInventoryNum) : null
+        }))
+      };
+    });
 
     return res.status(200).json({
       ok: true,
