@@ -129,6 +129,90 @@
   panel.inert = true;
   render();
 
+  // Optional PayPal v6 sandbox only. This remains unavailable unless the
+  // server has explicit sandbox credentials and PAYPAL_SANDBOX_ENABLED=true.
+  async function initPayPalSandbox() {
+    const mount = $('paypalSandbox');
+    const status = $('paypalSandboxStatus');
+    const buttonHost = $('paypalSandboxButton');
+    if (!mount || !status || !buttonHost) return;
+    try {
+      const configResponse = await fetch('https://petease-api.vercel.app/api/paypal-config', {
+        cache: 'no-store', mode: 'cors'
+      });
+      const config = await configResponse.json();
+      if (!configResponse.ok || !config.enabled || config.environment !== 'sandbox' || !config.clientId) return;
+
+      mount.hidden = false;
+      status.textContent = 'PayPal sandbox test mode only. No real payments.';
+      await new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'https://www.sandbox.paypal.com/web-sdk/v6/core';
+        script.async = true;
+        script.onload = resolve;
+        script.onerror = () => reject(new Error('PayPal SDK could not load'));
+        document.head.appendChild(script);
+      });
+
+      const sdk = await window.paypal.createInstance({
+        clientId: config.clientId,
+        components: ['paypal-payments'],
+        pageType: 'checkout',
+        locale: 'en-US'
+      });
+      const eligible = await sdk.findEligibleMethods({ currencyCode: 'USD', amount: money(cart || 1).slice(1) });
+      if (!eligible.isEligible('paypal')) {
+        status.textContent = 'PayPal sandbox is not eligible for this test account.';
+        return;
+      }
+
+      const paypalButton = document.createElement('paypal-button');
+      paypalButton.setAttribute('type', 'pay');
+      paypalButton.setAttribute('class', 'paypal-gold');
+      buttonHost.replaceChildren(paypalButton);
+      const session = sdk.createPayPalOneTimePaymentSession({
+        onApprove: async data => {
+          status.textContent = 'Completing sandbox test…';
+          const response = await fetch('https://petease-api.vercel.app/api/paypal-capture-order', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ orderId: data.orderId }),
+            mode: 'cors'
+          });
+          const result = await response.json();
+          if (!response.ok || !result.ok) throw new Error(result.error || 'Sandbox capture failed');
+          status.textContent = 'Sandbox test completed. No real money was collected.';
+        },
+        onCancel: () => { status.textContent = 'Sandbox payment cancelled.'; },
+        onError: error => {
+          status.textContent = 'PayPal sandbox error: ' + (error?.message || 'Please try again.');
+        }
+      });
+      paypalButton.addEventListener('click', async () => {
+        if (cart < 1 || cart > 10) {
+          status.textContent = 'For this sandbox test, choose 1–10 items.';
+          return;
+        }
+        status.textContent = 'Opening PayPal sandbox…';
+        const createOrder = fetch('https://petease-api.vercel.app/api/paypal-create-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ quantity: cart }),
+          mode: 'cors'
+        }).then(async response => {
+          const result = await response.json();
+          if (!response.ok || !result.ok || !result.orderId) throw new Error(result.error || 'Could not create sandbox order');
+          return { orderId: result.orderId };
+        });
+        await session.start({ presentationMode: 'auto' }, createOrder);
+      });
+    } catch (_) {
+      mount.hidden = true;
+      status.textContent = 'PayPal sandbox is not configured yet.';
+    }
+  }
+  initPayPalSandbox();
+
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const revealTargets = document.querySelectorAll('.hero-copy,.hero-art,.product-visual,.product-info,.benefit-grid article,.how-art,.how > div:last-child,.quote .wrap,.faq > div,.final-cta .wrap');
   if (!reduceMotion && 'IntersectionObserver' in window) {
