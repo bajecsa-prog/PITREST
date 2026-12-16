@@ -10,6 +10,7 @@ Separate serverless API project for the PetEase storefront.
 - `GET /api/paypal-config` — exposes the sandbox client ID only when sandbox mode is explicitly enabled.
 - `POST /api/paypal-create-order` — creates a PayPal Sandbox order and records it in Neon before returning the order ID.
 - `POST /api/paypal-capture-order` — validates and captures a Sandbox order, then records its capture status in Neon.
+- `POST /api/paypal-webhook` — verifies PayPal Sandbox webhook signatures through PayPal's verification API, validates completed captures against the stored order and fixed SKU/price, and records verified events idempotently.
 - `POST /api/orders` — deliberately returns HTTP 503. General checkout and supplier fulfillment are not open.
 
 ## Sandbox database
@@ -19,6 +20,7 @@ Separate serverless API project for the PetEase storefront.
 - Database: `neondb`.
 - Tables: `petease_sandbox_orders` and `petease_sandbox_order_events`.
 - Vercel `DATABASE_URL` is stored as a Secret, scoped only to the Preview environment and the `paypal-sandbox-checkout` Git branch.
+- `PAYPAL_SANDBOX_WEBHOOK_ID` must be configured as a Preview-only Secret for the same Git branch after registering the sandbox webhook URL. The handler fails closed until it is present.
 - The connection string is never stored in GitHub or frontend code.
 - The API uses the `pg` driver with a small, lazily initialized connection pool.
 
@@ -38,7 +40,8 @@ The order tables enforce sandbox-only environment/provider values, the fixed SKU
 - The Neon schema and sandbox persistence handlers are implemented on the development branch.
 - GitHub Actions syntax/dependency checks have passed on the last checked commit.
 - A fresh Vercel deployment and end-to-end browser/PayPal Sandbox test are still pending because the Vercel deployment quota was reached.
-- Verified PayPal webhooks, refunds, shipping-address collection, tax/compliance, customer support and CJ order fulfillment are not implemented.
+- The PayPal Sandbox webhook handler is implemented but not deployed or end-to-end tested; it requires `PAYPAL_SANDBOX_WEBHOOK_ID`.
+- Refund handling, shipping-address collection, tax/compliance, customer support and CJ order fulfillment are not implemented.
 - No live payment or customer order is accepted.
 
 ## Before accepting any real orders
