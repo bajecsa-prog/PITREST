@@ -37,3 +37,5 @@ jobs:
         run: |
           grep -q 'CHECKOUT_NOT_CONFIGURED' backend/api/orders.js
           grep -q 'checkout.disabled = true' app.js
+          grep -q 'if (!isSandboxPreview) return;' app.js
+          grep -q "CHECK (environment = 'sandbox')" backend/db/schema.sql
