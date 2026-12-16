@@ -3,26 +3,91 @@
   const KEY = 'petease-cart-v1';
   let qty = 1;
   let cart = 0;
-  try { cart = Math.max(0, Math.min(99, Number(localStorage.getItem(KEY)) || 0)); } catch (_) {}
+
+  try {
+    const saved = Number.parseInt(localStorage.getItem(KEY) || '0', 10);
+    cart = Number.isFinite(saved) ? Math.max(0, Math.min(99, saved)) : 0;
+  } catch (_) {}
+
   const $ = id => document.getElementById(id);
-  const qtyOut = $('qty'), panel = $('cartPanel'), shade = $('shade');
-  const money = n => '$' + n.toFixed(2);
-  function save() { try { localStorage.setItem(KEY, String(cart)); } catch (_) {} render(); }
+  const qtyOut = $('qty');
+  const panel = $('cartPanel');
+  const shade = $('shade');
+  const cartBody = $('cartBody');
+  const money = n => '$' + (n * PRICE).toFixed(2);
+
   function render() {
-    $('cartBody').innerHTML = cart ? '<div class="cart-item"><span>PetEase 2-in-1 Hair Removal Roller<br><small>White / Orange · Qty ' + cart + '</small></span><strong>' + money(cart * PRICE) + '</strong></div><button id="removeAll" class="text-link" style="margin-top:16px;background:none;border:0">Remove item</button>' : '<p>Your bag is empty for now.</p>';
-    $('subtotal').textContent = money(cart * PRICE);
-    const remove = $('removeAll');
-    if (remove) remove.addEventListener('click', () => { cart = 0; save(); });
+    $('cartCount').textContent = String(cart);
+    $('subtotal').textContent = money(cart);
+    cartBody.innerHTML = cart > 0
+      ? `<article class="cart-item">
+          <div class="cart-product">
+            <strong>PetEase 2-in-1 Hair Removal Roller</strong>
+            <small>White / Orange</small>
+            <div class="cart-controls" aria-label="Change item quantity">
+              <button type="button" data-cart-action="decrease" aria-label="Remove one item">−</button>
+              <output aria-live="polite">${cart}</output>
+              <button type="button" data-cart-action="increase" aria-label="Add one item">+</button>
+            </div>
+          </div>
+          <strong>${money(cart)}</strong>
+        </article>
+        <button type="button" class="text-link cart-remove" data-cart-action="remove">Remove item</button>`
+      : '<p>Your bag is empty for now.</p>';
+
+    const checkout = $('checkout');
+    checkout.disabled = true;
+    checkout.textContent = 'Checkout coming soon';
   }
-  function openCart(open) { panel.classList.toggle('open', open); shade.classList.toggle('show', open); panel.setAttribute('aria-hidden', String(!open)); }
-  $('minus').addEventListener('click', () => { qty = Math.max(1, qty - 1); qtyOut.value = qty; qtyOut.textContent = qty; });
-  $('plus').addEventListener('click', () => { qty = Math.min(10, qty + 1); qtyOut.value = qty; qtyOut.textContent = qty; });
-  function addToBag(amount) { cart = Math.min(99, cart + amount); save(); openCart(true); }
+
+  function save() {
+    try { localStorage.setItem(KEY, String(cart)); } catch (_) {}
+    render();
+  }
+
+  function openCart(open) {
+    panel.classList.toggle('open', open);
+    shade.classList.toggle('show', open);
+    panel.setAttribute('aria-hidden', String(!open));
+    document.body.classList.toggle('cart-open', open);
+    if (open) $('cartClose').focus();
+    else $('cartOpen').focus();
+  }
+
+  function addToBag(amount) {
+    cart = Math.min(99, cart + amount);
+    save();
+    openCart(true);
+  }
+
+  $('minus').addEventListener('click', () => {
+    qty = Math.max(1, qty - 1);
+    qtyOut.value = qty;
+    qtyOut.textContent = String(qty);
+  });
+  $('plus').addEventListener('click', () => {
+    qty = Math.min(10, qty + 1);
+    qtyOut.value = qty;
+    qtyOut.textContent = String(qty);
+  });
   $('galleryAdd').addEventListener('click', () => addToBag(qty));
+  $('cartOpen').addEventListener('click', () => openCart(true));
   $('cartClose').addEventListener('click', () => openCart(false));
   shade.addEventListener('click', () => openCart(false));
-  document.addEventListener('keydown', event => { if (event.key === 'Escape') openCart(false); });
-  $('checkout').addEventListener('click', () => { /* intentionally disabled until payment + fulfillment are configured */ });
+
+  cartBody.addEventListener('click', event => {
+    const button = event.target.closest('[data-cart-action]');
+    if (!button) return;
+    const action = button.dataset.cartAction;
+    if (action === 'increase') cart = Math.min(99, cart + 1);
+    if (action === 'decrease') cart = Math.max(0, cart - 1);
+    if (action === 'remove') cart = 0;
+    save();
+  });
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && panel.classList.contains('open')) openCart(false);
+  });
   $('menu').addEventListener('click', () => $('nav').classList.toggle('open'));
   $('nav').querySelectorAll('a').forEach(a => a.addEventListener('click', () => $('nav').classList.remove('open')));
   $('year').textContent = new Date().getFullYear();
