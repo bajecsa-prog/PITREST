@@ -115,7 +115,7 @@ module.exports = async function handler(req, res) {
       ])
     );
 
-    const safeVariants = variants.map((variant) => {
+    const safeVariants = variantsResult.data.map((variant) => {
       const stock = stockByVid.get(String(variant.vid));
       return {
         variantSku: variant.variantSku || null,
@@ -123,12 +123,12 @@ module.exports = async function handler(req, res) {
         variantKey: variant.variantKey || null,
         variantId: variant.vid || null,
         priceUsd: Number.isFinite(Number(variant.variantSellPrice)) ? Number(variant.variantSellPrice) : null,
-        inventoryByCountry: (stock?.rows || []).map((item) => ({
+        inventoryByCountry: (stock || []).map((item) => ({
           countryCode: item.countryCode || null,
           warehouse: item.areaEn || null,
-          totalInventory: Number.isFinite(Number(item.totalInventoryNum)) ? Number(item.totalInventoryNum) : null,
-          cjInventory: Number.isFinite(Number(item.cjInventoryNum)) ? Number(item.cjInventoryNum) : null,
-          factoryInventory: Number.isFinite(Number(item.factoryInventoryNum)) ? Number(item.factoryInventoryNum) : null
+          totalInventory: Number.isFinite(Number(item.totalInventory)) ? Number(item.totalInventory) : null,
+          cjInventory: Number.isFinite(Number(item.cjInventory)) ? Number(item.cjInventory) : null,
+          factoryInventory: Number.isFinite(Number(item.factoryInventory)) ? Number(item.factoryInventory) : null
         }))
       };
     });
