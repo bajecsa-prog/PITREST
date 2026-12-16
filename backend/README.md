@@ -6,7 +6,7 @@ Separate serverless API project for the PetEase storefront.
 
 - `GET /api/health` — basic service status.
 - `GET /api/cj-health` — authenticates with CJ using the server-side API key and returns only a sanitized status.
-- `GET /api/cj-product` — read-only lookup of PetEase by CJ product ID; fetches all variants, attaches available inventory data, and requests an example US shipping quote. It never creates an order or returns access tokens.
+- `GET /api/cj-product` — read-only lookup of PetEase by CJ product ID; fetches all variants, attaches available inventory data, and requests an example US shipping quote. Public response is edge-cached briefly to reduce supplier API calls. It never creates an order or returns access tokens.
 - `POST /api/orders` — deliberately returns HTTP 503 until the complete order flow is implemented.
 
 ## Current commercial readiness
