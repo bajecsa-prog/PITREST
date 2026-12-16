@@ -1,20 +1,22 @@
 const { Pool } = require("pg");
 
-if (!process.env.DATABASE_URL) {
-  throw new Error("DATABASE_URL_NOT_CONFIGURED");
+function getPool() {
+  if (!process.env.DATABASE_URL) {
+    throw new Error("DATABASE_URL_NOT_CONFIGURED");
+  }
+  if (!globalThis.__peteaseSandboxPool) {
+    globalThis.__peteaseSandboxPool = new Pool({
+      connectionString: process.env.DATABASE_URL,
+      max: 2,
+      idleTimeoutMillis: 10000,
+      connectionTimeoutMillis: 5000,
+      allowExitOnIdle: true
+    });
+  }
+  return globalThis.__peteaseSandboxPool;
 }
 
-const pool = globalThis.__peteaseSandboxPool || new Pool({
-  connectionString: process.env.DATABASE_URL,
-  max: 2,
-  idleTimeoutMillis: 10000,
-  connectionTimeoutMillis: 5000,
-  allowExitOnIdle: true
-});
-
-globalThis.__peteaseSandboxPool = pool;
-
 module.exports = {
-  query: (text, values) => pool.query(text, values),
-  connect: () => pool.connect()
+  query: (text, values) => getPool().query(text, values),
+  connect: () => getPool().connect()
 };
