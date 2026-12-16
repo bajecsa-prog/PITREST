@@ -24,6 +24,6 @@ module.exports = function handler(req, res) {
     ok: true,
     service: "petease-api",
     checkout: "disabled",
-    supplierIntegration: "not-configured"
+    supplierIntegration: "read-only"
   });
 };
