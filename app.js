@@ -44,6 +44,29 @@
     revealTargets.forEach(el => observer.observe(el));
   }
 
+  // Confirm the live PetEase API can be reached from the storefront.
+  const apiStatus = document.getElementById('apiStatus');
+  const API_BASE = 'https://petease-api-git-main-bajecsa-4544.vercel.app';
+  if (apiStatus) {
+    fetch(API_BASE + '/api/health', { method: 'GET', cache: 'no-store' })
+      .then(response => {
+        if (!response.ok) throw new Error('API unavailable');
+        return response.json();
+      })
+      .then(data => {
+        if (data.ok && data.service === 'petease-api') {
+          apiStatus.textContent = 'Store connection: online';
+          apiStatus.dataset.state = 'online';
+        } else {
+          throw new Error('Unexpected API response');
+        }
+      })
+      .catch(() => {
+        apiStatus.textContent = 'Store connection: checking again later';
+        apiStatus.dataset.state = 'offline';
+      });
+  }
+
   // Slim reading-progress indicator.
   const progress = document.createElement('div');
   progress.className = 'scroll-progress';
