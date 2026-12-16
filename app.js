@@ -1,20 +1,26 @@
 (() => {
+  'use strict';
+
   const PRICE = 17.99;
   const KEY = 'petease-cart-v1';
+  const MAX_CART = 99;
   let qty = 1;
   let cart = 0;
 
   try {
     const saved = Number.parseInt(localStorage.getItem(KEY) || '0', 10);
-    cart = Number.isFinite(saved) ? Math.max(0, Math.min(99, saved)) : 0;
-  } catch (_) {}
+    cart = Number.isFinite(saved) ? Math.max(0, Math.min(MAX_CART, saved)) : 0;
+  } catch (_) {
+    // The bag still works for this page view when browser storage is unavailable.
+  }
 
   const $ = id => document.getElementById(id);
   const qtyOut = $('qty');
   const panel = $('cartPanel');
   const shade = $('shade');
   const cartBody = $('cartBody');
-  const money = n => '$' + (n * PRICE).toFixed(2);
+  const cartOpen = $('cartOpen');
+  const money = count => '$' + (count * PRICE).toFixed(2);
 
   function render() {
     $('cartCount').textContent = String(cart);
@@ -27,7 +33,7 @@
             <div class="cart-controls" aria-label="Change item quantity">
               <button type="button" data-cart-action="decrease" aria-label="Remove one item">−</button>
               <output aria-live="polite">${cart}</output>
-              <button type="button" data-cart-action="increase" aria-label="Add one item">+</button>
+              <button type="button" data-cart-action="increase" aria-label="Add one item" ${cart >= MAX_CART ? 'disabled' : ''}>+</button>
             </div>
           </div>
           <strong>${money(cart)}</strong>
@@ -46,15 +52,18 @@
   }
 
   function openCart(open) {
+    const wasOpen = panel.classList.contains('open');
     panel.classList.toggle('open', open);
     shade.classList.toggle('show', open);
     panel.setAttribute('aria-hidden', String(!open));
-    if (open) $('cartClose').focus();
-    else $('cartOpen').focus();
+    panel.inert = !open;
+    cartOpen.setAttribute('aria-expanded', String(open));
+    if (open && !wasOpen) $('cartClose').focus();
+    if (!open && wasOpen) cartOpen.focus();
   }
 
   function addToBag(amount) {
-    cart = Math.min(99, cart + amount);
+    cart = Math.min(MAX_CART, cart + amount);
     save();
     openCart(true);
   }
@@ -70,29 +79,56 @@
     qtyOut.textContent = String(qty);
   });
   $('galleryAdd').addEventListener('click', () => addToBag(qty));
-  $('cartOpen').addEventListener('click', () => openCart(true));
+  cartOpen.addEventListener('click', () => openCart(true));
   $('cartClose').addEventListener('click', () => openCart(false));
   shade.addEventListener('click', () => openCart(false));
 
   cartBody.addEventListener('click', event => {
     const button = event.target.closest('[data-cart-action]');
-    if (!button) return;
+    if (!button || button.disabled) return;
     const action = button.dataset.cartAction;
-    if (action === 'increase') cart = Math.min(99, cart + 1);
+    if (action === 'increase') cart = Math.min(MAX_CART, cart + 1);
     if (action === 'decrease') cart = Math.max(0, cart - 1);
     if (action === 'remove') cart = 0;
     save();
   });
 
+  // Keep keyboard focus inside the open shopping bag.
+  panel.addEventListener('keydown', event => {
+    if (event.key !== 'Tab' || !panel.classList.contains('open')) return;
+    const focusable = [...panel.querySelectorAll('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')]
+      .filter(el => !el.hidden);
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && panel.classList.contains('open')) openCart(false);
   });
-  $('menu').addEventListener('click', () => $('nav').classList.toggle('open'));
-  $('nav').querySelectorAll('a').forEach(a => a.addEventListener('click', () => $('nav').classList.remove('open')));
-  $('year').textContent = new Date().getFullYear();
+
+  const menu = $('menu');
+  const nav = $('nav');
+  menu.addEventListener('click', () => {
+    const isOpen = nav.classList.toggle('open');
+    menu.setAttribute('aria-expanded', String(isOpen));
+  });
+  nav.querySelectorAll('a').forEach(link => link.addEventListener('click', () => {
+    nav.classList.remove('open');
+    menu.setAttribute('aria-expanded', 'false');
+  }));
+
+  $('year').textContent = String(new Date().getFullYear());
+  panel.inert = true;
   render();
 
-  // Subtle scroll reveals; content remains visible when motion is reduced or observers are unavailable.
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const revealTargets = document.querySelectorAll('.hero-copy,.hero-art,.product-visual,.product-info,.benefit-grid article,.how-art,.how > div:last-child,.quote .wrap,.faq > div,.final-cta .wrap');
   if (!reduceMotion && 'IntersectionObserver' in window) {
@@ -108,11 +144,14 @@
     revealTargets.forEach(el => observer.observe(el));
   }
 
-  // Confirm the live PetEase API can be reached from the storefront.
-  const apiStatus = document.getElementById('apiStatus');
-  const API_BASE = 'https://petease-api.vercel.app';
+  // Report API reachability only; this does not indicate that checkout is active.
+  const apiStatus = $('apiStatus');
   if (apiStatus) {
-    fetch(API_BASE + '/api/health', { method: 'GET', cache: 'no-store', mode: 'cors' })
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 10000);
+    fetch('https://petease-api.vercel.app/api/health', {
+      method: 'GET', cache: 'no-store', mode: 'cors', signal: controller.signal
+    })
       .then(response => {
         if (!response.ok) throw new Error('API unavailable');
         return response.json();
@@ -128,10 +167,10 @@
       .catch(() => {
         apiStatus.textContent = 'Store connection: unavailable';
         apiStatus.dataset.state = 'offline';
-      });
+      })
+      .finally(() => window.clearTimeout(timeout));
   }
 
-  // Slim reading-progress indicator.
   const progress = document.createElement('div');
   progress.className = 'scroll-progress';
   progress.setAttribute('aria-hidden', 'true');
@@ -143,7 +182,10 @@
     ticking = false;
   };
   window.addEventListener('scroll', () => {
-    if (!ticking) { window.requestAnimationFrame(updateProgress); ticking = true; }
+    if (!ticking) {
+      window.requestAnimationFrame(updateProgress);
+      ticking = true;
+    }
   }, { passive: true });
   updateProgress();
 })();
