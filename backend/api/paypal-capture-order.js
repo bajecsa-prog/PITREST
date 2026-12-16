@@ -59,10 +59,18 @@ module.exports = async function handler(req, res) {
     const order = await checkResponse.json().catch(() => null);
     const unit = order?.purchase_units?.[0];
     const amount = Number(unit?.amount?.value);
-    if (!checkResponse.ok || order?.status !== "APPROVED" ||
+    const item = unit?.items?.[0];
+    const quantity = Number(item?.quantity);
+    const expectedAmount = Number.isInteger(quantity) && quantity >= 1 && quantity <= 10
+      ? Number((17.99 * quantity).toFixed(2)) : NaN;
+    if (!checkResponse.ok || order?.intent !== "CAPTURE" || order?.status !== "APPROVED" ||
+        unit?.reference_id !== "petease-roller" ||
         unit?.custom_id !== "PETEASE-SANDBOX-ROLLER" ||
         unit?.amount?.currency_code !== "USD" ||
-        !Number.isFinite(amount) || amount < 17.99 || amount > 179.90) {
+        !Number.isFinite(expectedAmount) || amount !== expectedAmount ||
+        item?.sku !== "CJMY200580801AZ" ||
+        Number(item?.unit_amount?.value) !== 17.99 ||
+        item?.unit_amount?.currency_code !== "USD") {
       return res.status(400).json({ ok: false, error: "PAYPAL_ORDER_VALIDATION_FAILED" });
     }
 
@@ -71,7 +79,7 @@ module.exports = async function handler(req, res) {
       headers: {
         Authorization: "Bearer " + token,
         "Content-Type": "application/json",
-        "PayPal-Request-Id": crypto.randomUUID()
+        "PayPal-Request-Id": "petease-capture-" + orderId
       },
       body: "{}",
       signal: AbortSignal.timeout(15000)
