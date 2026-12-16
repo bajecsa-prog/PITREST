@@ -9,7 +9,6 @@
   const money = n => '$' + n.toFixed(2);
   function save() { try { localStorage.setItem(KEY, String(cart)); } catch (_) {} render(); }
   function render() {
-
     $('cartBody').innerHTML = cart ? '<div class="cart-item"><span>PetEase 2-in-1 Hair Removal Roller<br><small>White / Orange · Qty ' + cart + '</small></span><strong>' + money(cart * PRICE) + '</strong></div><button id="removeAll" class="text-link" style="margin-top:16px;background:none;border:0">Remove item</button>' : '<p>Your bag is empty for now.</p>';
     $('subtotal').textContent = money(cart * PRICE);
     const remove = $('removeAll');
@@ -22,9 +21,42 @@
   $('galleryAdd').addEventListener('click', () => addToBag(qty));
   $('cartClose').addEventListener('click', () => openCart(false));
   shade.addEventListener('click', () => openCart(false));
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') openCart(false); });
   $('checkout').addEventListener('click', () => { /* intentionally disabled until payment + fulfillment are configured */ });
   $('menu').addEventListener('click', () => $('nav').classList.toggle('open'));
   $('nav').querySelectorAll('a').forEach(a => a.addEventListener('click', () => $('nav').classList.remove('open')));
   $('year').textContent = new Date().getFullYear();
   render();
+
+  // Subtle scroll reveals; content remains visible when motion is reduced or observers are unavailable.
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const revealTargets = document.querySelectorAll('.hero-copy,.hero-art,.product-visual,.product-info,.benefit-grid article,.how-art,.how > div:last-child,.quote .wrap,.faq > div,.final-cta .wrap');
+  if (!reduceMotion && 'IntersectionObserver' in window) {
+    revealTargets.forEach(el => el.classList.add('reveal'));
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-visible');
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.14, rootMargin: '0px 0px -35px 0px' });
+    revealTargets.forEach(el => observer.observe(el));
+  }
+
+  // Slim reading-progress indicator.
+  const progress = document.createElement('div');
+  progress.className = 'scroll-progress';
+  progress.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(progress);
+  let ticking = false;
+  const updateProgress = () => {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    progress.style.width = (max > 0 ? Math.min(100, window.scrollY / max * 100) : 0) + '%';
+    ticking = false;
+  };
+  window.addEventListener('scroll', () => {
+    if (!ticking) { window.requestAnimationFrame(updateProgress); ticking = true; }
+  }, { passive: true });
+  updateProgress();
 })();
