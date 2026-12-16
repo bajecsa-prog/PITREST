@@ -1,4 +1,5 @@
 const crypto = require("node:crypto");
+const db = require("../lib/db");
 let cachedToken = null;
 let tokenExpiresAt = 0;
 
@@ -27,7 +28,10 @@ async function getAccessToken() {
 }
 
 module.exports = async function handler(req, res) {
-  const allowedOrigins = ["https://bajecsa-prog.github.io", "https://petease-preview-git-paypal-sandbox-checkout-bajecsa-4544.vercel.app"];
+  const allowedOrigins = [
+    "https://bajecsa-prog.github.io",
+    "https://petease-preview-git-paypal-sandbox-checkout-bajecsa-4544.vercel.app"
+  ];
   const origin = req.headers.origin;
   if (allowedOrigins.includes(origin)) {
     res.setHeader("Access-Control-Allow-Origin", origin);
@@ -86,9 +90,43 @@ module.exports = async function handler(req, res) {
     if (!response.ok || !data?.id) {
       return res.status(502).json({ ok: false, error: "PAYPAL_ORDER_CREATE_FAILED", debugId: data?.debug_id || null });
     }
-    return res.status(200).json({ ok: true, orderId: data.id });
+
+    const client = await db.connect();
+    try {
+      await client.query("BEGIN");
+      const inserted = await client.query(
+        `INSERT INTO petease_sandbox_orders
+          (paypal_order_id, sku, quantity, currency, amount, payment_status, supplier_status)
+         VALUES ($1, 'CJMY200580801AZ', $2, 'USD', $3, 'created', 'not_submitted')
+         ON CONFLICT (paypal_order_id) DO NOTHING
+         RETURNING id`,
+        [data.id, quantity, amount]
+      );
+      const order = inserted.rows[0] || (await client.query(
+        "SELECT id FROM petease_sandbox_orders WHERE paypal_order_id = $1",
+        [data.id]
+      )).rows[0];
+      if (!order) throw new Error("SANDBOX_ORDER_NOT_STORED");
+      if (inserted.rows[0]) {
+        await client.query(
+          `INSERT INTO petease_sandbox_order_events (order_id, provider_event_id, event_type, summary)
+           VALUES ($1, $2, 'sandbox.order.created', $3::jsonb)`,
+          [order.id, "paypal-order-created-" + data.id, JSON.stringify({ quantity, amount, currency: "USD" })]
+        );
+      }
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    return res.status(200).json({ ok: true, orderId: data.id, sandbox: true });
   } catch (error) {
-    const code = error?.message === "PAYPAL_SANDBOX_NOT_CONFIGURED" ? error.message : "PAYPAL_SANDBOX_REQUEST_FAILED";
+    const code = error?.message === "PAYPAL_SANDBOX_NOT_CONFIGURED" ? error.message :
+      error?.message === "DATABASE_URL_NOT_CONFIGURED" ? error.message :
+      "SANDBOX_ORDER_STORAGE_OR_PAYPAL_FAILED";
     return res.status(503).json({ ok: false, error: code });
   }
 };
