@@ -1,0 +1,171 @@
+const db = require("../lib/db");
+
+let cachedToken = null;
+let tokenExpiresAt = 0;
+
+async function getAccessToken() {
+  if (cachedToken && Date.now() < tokenExpiresAt - 60000) return cachedToken;
+  const id = process.env.PAYPAL_SANDBOX_CLIENT_ID;
+  const secret = process.env.PAYPAL_SANDBOX_CLIENT_SECRET;
+  if (!id || !secret || process.env.PAYPAL_SANDBOX_ENABLED !== "true") {
+    throw new Error("PAYPAL_SANDBOX_NOT_CONFIGURED");
+  }
+  const response = await fetch("https://api-m.sandbox.paypal.com/v1/oauth2/token", {
+    method: "POST",
+    headers: {
+      Authorization: "Basic " + Buffer.from(id + ":" + secret).toString("base64"),
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    body: "grant_type=client_credentials",
+    signal: AbortSignal.timeout(10000)
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data?.access_token) throw new Error("PAYPAL_AUTH_FAILED");
+  cachedToken = data.access_token;
+  tokenExpiresAt = Date.now() + Number(data.expires_in || 300) * 1000;
+  return cachedToken;
+}
+
+async function readRawBody(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 1024 * 1024) throw new Error("WEBHOOK_BODY_TOO_LARGE");
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+module.exports = async function handler(req, res) {
+  res.setHeader("Cache-Control", "no-store");
+  if (req.method !== "POST") {
+    res.setHeader("Allow", "POST");
+    return res.status(405).json({ ok: false });
+  }
+
+  if (process.env.PAYPAL_SANDBOX_ENABLED !== "true" ||
+      !process.env.PAYPAL_SANDBOX_WEBHOOK_ID ||
+      !process.env.PAYPAL_SANDBOX_CLIENT_ID ||
+      !process.env.PAYPAL_SANDBOX_CLIENT_SECRET) {
+    return res.status(503).json({ ok: false, error: "SANDBOX_WEBHOOK_NOT_CONFIGURED" });
+  }
+
+  try {
+    const rawBody = await readRawBody(req);
+    let event;
+    try { event = JSON.parse(rawBody); } catch { return res.status(400).json({ ok: false }); }
+    if (!event || typeof event.id !== "string" || typeof event.event_type !== "string") {
+      return res.status(400).json({ ok: false });
+    }
+
+    const headers = req.headers;
+    const verification = {
+      auth_algo: headers["paypal-auth-algo"],
+      cert_url: headers["paypal-cert-url"],
+      transmission_id: headers["paypal-transmission-id"],
+      transmission_sig: headers["paypal-transmission-sig"],
+      transmission_time: headers["paypal-transmission-time"],
+      webhook_id: process.env.PAYPAL_SANDBOX_WEBHOOK_ID,
+      webhook_event: event
+    };
+    if (Object.values(verification).some(value => !value)) {
+      return res.status(400).json({ ok: false, error: "WEBHOOK_HEADERS_MISSING" });
+    }
+
+    const token = await getAccessToken();
+    const verifyResponse = await fetch(
+      "https://api-m.sandbox.paypal.com/v1/notifications/verify-webhook-signature",
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(verification),
+        signal: AbortSignal.timeout(12000)
+      }
+    );
+    const verifyResult = await verifyResponse.json().catch(() => null);
+    if (!verifyResponse.ok || verifyResult?.verification_status !== "SUCCESS") {
+      return res.status(401).json({ ok: false, error: "WEBHOOK_SIGNATURE_INVALID" });
+    }
+
+    // Only a verified, completed sandbox capture can update the order ledger.
+    if (event.event_type !== "PAYMENT.CAPTURE.COMPLETED") {
+      return res.status(200).json({ ok: true, ignored: true });
+    }
+    const captureId = event.resource?.id;
+    const orderId = event.resource?.supplementary_data?.related_ids?.order_id;
+    if (event.resource?.status !== "COMPLETED" ||
+        typeof captureId !== "string" || typeof orderId !== "string") {
+      return res.status(400).json({ ok: false, error: "CAPTURE_EVENT_INVALID" });
+    }
+
+    const orderResponse = await fetch(
+      "https://api-m.sandbox.paypal.com/v2/checkout/orders/" + encodeURIComponent(orderId),
+      { headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(12000) }
+    );
+    const paypalOrder = await orderResponse.json().catch(() => null);
+    const unit = paypalOrder?.purchase_units?.[0];
+    const capture = unit?.payments?.captures?.find(item => item.id === captureId && item.status === "COMPLETED");
+    const item = unit?.items?.[0];
+    const quantity = Number(item?.quantity);
+    const amount = Number(unit?.amount?.value);
+    const stored = await db.query(
+      "SELECT id, sku, quantity, currency, amount FROM petease_sandbox_orders WHERE paypal_order_id = $1",
+      [orderId]
+    );
+    const saved = stored.rows[0];
+    const expected = saved ? Number((17.99 * Number(saved.quantity)).toFixed(2)) : NaN;
+    if (!orderResponse.ok || paypalOrder?.status !== "COMPLETED" ||
+        !saved || saved.sku !== "CJMY200580801AZ" || saved.currency !== "USD" ||
+        item?.sku !== saved.sku || !Number.isInteger(quantity) ||
+        quantity !== Number(saved.quantity) || amount !== expected ||
+        amount !== Number(saved.amount) || unit?.amount?.currency_code !== "USD" ||
+        Number(capture?.amount?.value) !== expected ||
+        capture?.amount?.currency_code !== "USD") {
+      return res.status(422).json({ ok: false, error: "CAPTURE_ORDER_VALIDATION_FAILED" });
+    }
+
+    const client = await db.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        `INSERT INTO petease_sandbox_order_events (order_id, provider_event_id, event_type, summary)
+         VALUES ($1, $2, $3, $4::jsonb)
+         ON CONFLICT (provider_event_id) DO NOTHING`,
+        [saved.id, event.id, event.event_type, JSON.stringify({
+          captureId,
+          orderId,
+          amount: expected.toFixed(2),
+          currency: "USD",
+          verified: true
+        })]
+      );
+      await client.query(
+        `UPDATE petease_sandbox_orders
+         SET payment_status = 'completed', paypal_capture_id = $2,
+             captured_at = COALESCE(captured_at, NOW()), updated_at = NOW()
+         WHERE id = $1 AND payment_status <> 'completed'`,
+        [saved.id, captureId]
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    return res.status(200).json({ ok: true, verified: true, sandbox: true });
+  } catch (error) {
+    const code = error?.message === "DATABASE_URL_NOT_CONFIGURED" ? error.message :
+      error?.message === "WEBHOOK_BODY_TOO_LARGE" ? error.message :
+      "SANDBOX_WEBHOOK_PROCESSING_FAILED";
+    return res.status(503).json({ ok: false, error: code });
+  }
+};
+
+// Preserve the exact request bytes until signature verification is complete.
+module.exports.config = { api: { bodyParser: false } };
