@@ -137,7 +137,7 @@
     const buttonHost = $('paypalSandboxButton');
     if (!mount || !status || !buttonHost) return;
     try {
-      const configResponse = await fetch('https://petease-api.vercel.app/api/paypal-config', {
+      const configResponse = await fetch('https://petease-n4vb0gs0p-bajecsa-4544.vercel.app/api/paypal-config', {
         cache: 'no-store', mode: 'cors'
       });
       const config = await configResponse.json();
@@ -173,7 +173,7 @@
       const session = sdk.createPayPalOneTimePaymentSession({
         onApprove: async data => {
           status.textContent = 'Completing sandbox test…';
-          const response = await fetch('https://petease-api.vercel.app/api/paypal-capture-order', {
+          const response = await fetch('https://petease-n4vb0gs0p-bajecsa-4544.vercel.app/api/paypal-capture-order', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ orderId: data.orderId }),
@@ -194,7 +194,7 @@
           return;
         }
         status.textContent = 'Opening PayPal sandbox…';
-        const createOrder = fetch('https://petease-api.vercel.app/api/paypal-create-order', {
+        const createOrder = fetch('https://petease-n4vb0gs0p-bajecsa-4544.vercel.app/api/paypal-create-order', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ quantity: cart }),
@@ -233,7 +233,7 @@
   if (apiStatus) {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 10000);
-    fetch('https://petease-api.vercel.app/api/health', {
+    fetch('https://petease-n4vb0gs0p-bajecsa-4544.vercel.app/api/health', {
       method: 'GET', cache: 'no-store', mode: 'cors', signal: controller.signal
     })
       .then(response => {
