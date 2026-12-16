@@ -93,3 +93,27 @@
  .product-grid{grid-template-columns:1fr;gap:22px}
  .product-info .order-buy{margin:18px 0 12px}
 }
+
+
+/* PetEase motion polish: gentle reveals, floating product, and tactile controls */
+@keyframes petease-float{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-10px) rotate(1deg)}}
+@keyframes petease-pop{0%{transform:scale(.96);opacity:0}100%{transform:scale(1);opacity:1}}
+@keyframes petease-shimmer{0%{background-position:120% 0}100%{background-position:-120% 0}}
+.photo-hero img{animation:petease-float 5.5s ease-in-out infinite;will-change:transform}
+.sun-tag{animation:petease-pop .75s cubic-bezier(.2,.8,.2,1) both}
+.button,.swatch,.quantity button,.faq-list summary{transition:transform .22s ease,box-shadow .22s ease,background-color .22s ease,color .22s ease}
+.button:active,.quantity button:active{transform:scale(.97)}
+.button:focus-visible,button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #f6b18f;outline-offset:4px}
+.product-info .order-buy{position:relative;overflow:hidden}
+.product-info .order-buy:after{content:"";position:absolute;inset:0;transform:translateX(-120%);background:linear-gradient(105deg,transparent 35%,#ffffff42 50%,transparent 65%);animation:petease-shimmer 4.8s ease-in-out infinite}
+.reveal{opacity:0;transform:translateY(22px);transition:opacity .7s ease,transform .7s cubic-bezier(.2,.75,.25,1)}
+.reveal.is-visible{opacity:1;transform:translateY(0)}
+.benefit-grid article.reveal:nth-child(2){transition-delay:.10s}
+.benefit-grid article.reveal:nth-child(3){transition-delay:.20s}
+.steps li.reveal:nth-child(2){transition-delay:.10s}
+.steps li.reveal:nth-child(3){transition-delay:.20s}
+.faq-list details{transition:background-color .2s ease,padding .2s ease}
+.faq-list details[open]{background:#fffaf6;padding-left:12px;padding-right:12px}
+.scroll-progress{position:fixed;top:0;left:0;width:0;height:3px;background:var(--orange);z-index:50;pointer-events:none}
+@media(hover:hover){.benefit-grid article{transition:transform .25s ease,box-shadow .25s ease}.benefit-grid article:hover{transform:translateY(-6px);box-shadow:0 16px 36px #5b351310}.swatch:hover{transform:translateY(-2px)}}
+@media(prefers-reduced-motion:reduce){.photo-hero img,.sun-tag,.product-info .order-buy:after{animation:none!important}.reveal{opacity:1;transform:none;transition:none}.benefit-grid article,.button,.swatch,.quantity button{transition:none}}
