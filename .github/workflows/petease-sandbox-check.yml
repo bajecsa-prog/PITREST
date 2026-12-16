@@ -28,6 +28,8 @@ jobs:
           node-version: "22"
       - name: Install backend dependencies
         run: npm --prefix backend install --ignore-scripts
+      - name: Run backend unit tests
+        run: npm --prefix backend test
       - name: Check storefront JavaScript syntax
         run: node --check app.js
       - name: Check sandbox API syntax
