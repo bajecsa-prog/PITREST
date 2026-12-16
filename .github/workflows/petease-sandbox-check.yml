@@ -26,10 +26,13 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Install backend dependencies
+        run: npm --prefix backend install --ignore-scripts
       - name: Check storefront JavaScript syntax
         run: node --check app.js
       - name: Check sandbox API syntax
         run: |
+          node --check backend/lib/db.js
           node --check backend/api/paypal-config.js
           node --check backend/api/paypal-create-order.js
           node --check backend/api/paypal-capture-order.js
