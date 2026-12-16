@@ -36,7 +36,8 @@ module.exports = async function handler(req, res) {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ apiKey }),\n        signal: AbortSignal.timeout(10000)
+        body: JSON.stringify({ apiKey }),
+        signal: AbortSignal.timeout(10000)
       }
     );
 
