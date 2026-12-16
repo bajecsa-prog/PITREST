@@ -36,6 +36,7 @@ jobs:
           node --check backend/api/paypal-config.js
           node --check backend/api/paypal-create-order.js
           node --check backend/api/paypal-capture-order.js
+          node --check backend/api/paypal-webhook.js
           node --check backend/api/orders.js
           node --check backend/api/cj-health.js
           node --check backend/api/cj-product.js
