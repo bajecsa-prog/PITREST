@@ -94,33 +94,26 @@ module.exports = async function handler(req, res) {
       });
     }
 
-    // Query stock directly by each variant ID. CJ returns an array of warehouse
-    // rows with totalInventoryNum / cjInventoryNum / factoryInventoryNum.
-    const variants = variantsResult.data.slice(0, 20);
-    const stockResults = await Promise.all(variants.map(async (variant) => {
-      if (!variant.vid) return { vid: null, ok: false, rows: [] };
-      try {
-        const stockUrl = new URL(base + "/product/stock/queryByVid");
-        stockUrl.searchParams.set("vid", String(variant.vid));
-        const stockResponse = await fetch(stockUrl, {
-          method: "GET",
-          headers: { "CJ-Access-Token": token },
-          signal: AbortSignal.timeout(15000)
-        });
-        const stockResult = await stockResponse.json().catch(() => null);
-        if (!stockResponse.ok || stockResult?.code !== 200 ||
-            stockResult?.result === false || !Array.isArray(stockResult?.data)) {
-          return { vid: String(variant.vid), ok: false, rows: [] };
-        }
-        return { vid: String(variant.vid), ok: true, rows: stockResult.data };
-      } catch {
-        return { vid: String(variant.vid), ok: false, rows: [] };
-      }
-    }));
-    const stockByVid = new Map(stockResults.map((entry) => [entry.vid, entry]));
-    const inventoryAvailable = variants.length > 0 &&
-      stockResults.length === variants.length &&
-      stockResults.every((entry) => entry.ok);
+    // Fetch inventory once for the whole product to avoid bursting CJ's
+    // per-endpoint request limit with one call per variant.
+    const inventoryUrl = new URL(base + "/product/stock/getInventoryByPid");
+    inventoryUrl.searchParams.set("pid", productId);
+    const inventoryResponse = await fetch(inventoryUrl, {
+      method: "GET",
+      headers: { "CJ-Access-Token": token },
+      signal: AbortSignal.timeout(20000)
+    });
+    const inventoryResult = await inventoryResponse.json().catch(() => null);
+    const inventoryData = inventoryResult?.data;
+    const inventoryAvailable = inventoryResponse.ok &&
+      inventoryResult?.code === 200 &&
+      inventoryData && Array.isArray(inventoryData.variantInventories);
+    const stockByVid = new Map(
+      (inventoryAvailable ? inventoryData.variantInventories : []).map((entry) => [
+        String(entry.vid),
+        Array.isArray(entry.inventory) ? entry.inventory : []
+      ])
+    );
 
     const safeVariants = variants.map((variant) => {
       const stock = stockByVid.get(String(variant.vid));
