@@ -117,3 +117,22 @@
 .scroll-progress{position:fixed;top:0;left:0;width:0;height:3px;background:var(--orange);z-index:50;pointer-events:none}
 @media(hover:hover){.benefit-grid article{transition:transform .25s ease,box-shadow .25s ease}.benefit-grid article:hover{transform:translateY(-6px);box-shadow:0 16px 36px #5b351310}.swatch:hover{transform:translateY(-2px)}}
 @media(prefers-reduced-motion:reduce){.photo-hero img,.sun-tag,.product-info .order-buy:after{animation:none!important}.reveal{opacity:1;transform:none;transition:none}.benefit-grid article,.button,.swatch,.quantity button{transition:none}}
+
+
+/* Shopping bag quantity and remove controls */
+.cart-product{display:flex;flex-direction:column;gap:5px;min-width:0}
+.cart-product>strong{font-size:12px;line-height:1.4}
+.cart-product small{font-size:10px;color:#91857b}
+.cart-controls{display:flex;align-items:center;gap:0;border:1px solid var(--line);border-radius:6px;width:max-content;margin-top:8px;overflow:hidden}
+.cart-controls button{width:34px;height:32px;border:0;background:#fff;color:var(--ink);font-size:18px}
+.cart-controls button:hover{background:var(--peach);color:var(--orange)}
+.cart-controls output{width:32px;text-align:center;font-size:12px;font-weight:700}
+.cart-remove{display:inline-block;margin-top:14px;color:#b84c36;border:0;padding:7px 0;background:transparent}
+.cart-remove:hover{text-decoration:underline}
+.cart-open{white-space:nowrap}
+.cart-open span{font-variant-numeric:tabular-nums}
+@media(max-width:760px){
+ .head-actions{gap:12px}
+ .cart-open{padding:8px 12px;font-size:11px}
+ .cart-open span{width:19px;height:19px}
+}
