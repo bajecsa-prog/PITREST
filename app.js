@@ -110,9 +110,9 @@
 
   // Confirm the live PetEase API can be reached from the storefront.
   const apiStatus = document.getElementById('apiStatus');
-  const API_BASE = 'https://petease-api-git-main-bajecsa-4544.vercel.app';
+  const API_BASE = 'https://petease-api.vercel.app';
   if (apiStatus) {
-    fetch(API_BASE + '/api/health', { method: 'GET', cache: 'no-store' })
+    fetch(API_BASE + '/api/health', { method: 'GET', cache: 'no-store', mode: 'cors' })
       .then(response => {
         if (!response.ok) throw new Error('API unavailable');
         return response.json();
@@ -126,7 +126,7 @@
         }
       })
       .catch(() => {
-        apiStatus.textContent = 'Store connection: checking again later';
+        apiStatus.textContent = 'Store connection: unavailable';
         apiStatus.dataset.state = 'offline';
       });
   }
