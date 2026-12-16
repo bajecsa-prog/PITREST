@@ -1,35 +1,53 @@
 # PetEase Storefront
 
-A mobile-first storefront for the **PetEase 2-in-1 Pet Hair Removal Roller**, built as a lightweight static website.
+A mobile-first storefront preview for the **PetEase 2-in-1 Pet Hair Removal Roller**.
 
-## Preview
-GitHub Pages can serve this repository from the root folder of the `main` branch after Pages is enabled in repository Settings.
+## Project links
+
+- Development branch: `paypal-sandbox-checkout`
+- Storefront preview: https://petease-preview-git-paypal-sandbox-checkout-bajecsa-4544.vercel.app
+- Public static preview: https://bajecsa-prog.github.io/PITREST/
+- Backend project: `petease-api`
 
 ## Product reference
-- Supplier: Premiumgoods Global Limited via CJdropshipping
-- SKU: `CJMY200580801AZ`
-- Product listing: https://eur.cjdropshipping.com/product/2-in-1-pet-hair-removal-roller-multifunctional-portable-washable-hair-removal-brush-pet-supplies-p-1777181071063396352.html
 
-## Launch status
-This is a **storefront preview**, not a live checkout. The displayed $19.99 is a proposed placeholder retail price, not a validated price or profitability claim. Checkout is intentionally disabled until payment processing, shipping rates, supplier fulfillment, customer support details, and applicable policies are configured and tested.
+- Supplier: CJdropshipping
+- Product ID: `1777181071063396352`
+- Selected variant SKU: `CJMY200580801AZ` (White / Orange)
+- Planned storefront price: USD 17.99.
+- Example supplier item price: USD 1.39.
+- Example shipping quote to New York, NY 10001: USD 7.27.
+- Example delivered supplier cost: USD 8.66. The USD 9.33 difference from the planned retail price is gross margin before fees, taxes, refunds, advertising and other costs; it is not net profit.
 
-The supplier listing describes the product as reusable/washable and identifies ABS plastic. Confirm exact variant specifications, care instructions, current stock, shipping costs and delivery estimates directly with CJ before publishing final claims.
+Prices, stock and shipping are subject to change. Factory inventory is not the same as CJ warehouse inventory.
+
+## Current status
+
+This is a storefront and Sandbox development project, not a live store.
+
+- Cart interactions are implemented locally in the browser.
+- CJ endpoints perform read-only product, inventory and shipping checks.
+- PayPal integration is Sandbox-only and restricted to the dedicated Vercel preview origin.
+- A sandbox-only PostgreSQL schema draft is in `backend/db/schema.sql`.
+- No database is connected.
+- No verified PayPal webhook handler or durable order capture is implemented.
+- No CJ supplier orders or automatic fulfillment are implemented.
+- Production checkout remains disabled.
 
 ## Files
-- `index.html` — storefront
+
+- `index.html` — storefront markup
 - `styles.css` — responsive styles
-- `app.js` — quantity selector and local demo cart
-- `assets/pet-roller.svg` — original illustrative product graphic (not a supplier photograph)
-- `assets/petease-mark.svg` — brand mark
+- `app.js` — cart interactions and preview-only Sandbox test UI
+- `backend/api/` — serverless API handlers
+- `backend/db/schema.sql` — sandbox-only order database schema draft
 
 ## Run locally
-No build step required. Open `index.html` in a browser or serve the folder with any static file server.
 
-## Before accepting orders
-1. Confirm product details and supplier shipping to each target country.
-2. Obtain genuine product images/video and permission to use them.
-3. Set a final retail price based on landed cost, fees, taxes and returns.
-4. Configure a suitable payment provider through an eligible adult account holder.
-5. Build a secure backend for verified payment webhooks, order records and CJ API calls. Never put CJ credentials in frontend code.
-6. Test supplier order creation and tracking without placing a billable order.
-7. Publish accurate contact, shipping, returns, privacy and terms information.
+No frontend build step is required. Open `index.html` in a browser or serve the repository folder with a static file server.
+
+## Before any real launch
+
+An authorized adult must handle the business, database, payment provider, legal/compliance and customer-support setup. The project still needs a selected database provider, verified payment webhooks, durable order persistence, destination-specific shipping and inventory checks, supplier fulfillment, tracking, refunds and published policies.
+
+Never put API keys or payment secrets in frontend code, GitHub commits or chat. Do not enable live payments or place real supplier orders as part of this development work.
