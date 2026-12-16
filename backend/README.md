@@ -7,6 +7,7 @@ Separate serverless API project for the PetEase storefront.
 - `GET /api/health` — basic service status only; it does not indicate checkout readiness.
 - `GET /api/cj-health` — authenticates with CJ using the server-side API key and returns a sanitized status.
 - `GET /api/cj-product` — read-only lookup of PetEase by CJ product ID; fetches variants, inventory data and an example US shipping quote. It never creates an order or returns access tokens.
+- `GET /api/cj-order-status?orderId=...` — protected, read-only CJ order lookup. Requires `Authorization: Bearer <PETEASE_ADMIN_TOKEN>`; returns only order status and tracking fields, not recipient details. Fails closed until the admin token and CJ API key are configured.
 - `GET /api/paypal-config` — exposes the sandbox client ID only when sandbox mode is explicitly enabled.
 - `POST /api/paypal-create-order` — creates a PayPal Sandbox order and records it in Neon before returning the order ID.
 - `POST /api/paypal-capture-order` — validates and captures a Sandbox order, then records its capture status in Neon.
@@ -21,6 +22,7 @@ Separate serverless API project for the PetEase storefront.
 - Tables: `petease_sandbox_orders` and `petease_sandbox_order_events`.
 - Vercel `DATABASE_URL` is stored as a Secret, scoped only to the Preview environment and the `paypal-sandbox-checkout` Git branch.
 - `PAYPAL_SANDBOX_WEBHOOK_ID` must be configured as a Preview-only Secret for the same Git branch after registering the sandbox webhook URL. The handler fails closed until it is present.
+- `PETEASE_ADMIN_TOKEN` must be configured as a strong Preview-only Secret before using the protected CJ order-status endpoint.
 - The connection string is never stored in GitHub or frontend code.
 - The API uses the `pg` driver with a small, lazily initialized connection pool.
 
@@ -36,7 +38,8 @@ The order tables enforce sandbox-only environment/provider values, the fixed SKU
 ## Current readiness and remaining work
 
 - Storefront and PayPal are preview/Sandbox only.
-- CJ integration is read-only; it does not create supplier orders.
+- CJ product and order-status integrations are read-only; they do not create supplier orders.
+- The protected CJ order-status endpoint exposes only tracking/status data and requires an admin bearer token.
 - The Neon schema and sandbox persistence handlers are implemented on the development branch.
 - GitHub Actions syntax/dependency checks have passed on the last checked commit.
 - A fresh Vercel deployment and end-to-end browser/PayPal Sandbox test are still pending because the Vercel deployment quota was reached.
@@ -49,7 +52,7 @@ The order tables enforce sandbox-only environment/provider values, the fixed SKU
 1. Complete and verify the sandbox deployment and buyer-approval/capture tests.
 2. Implement verified PayPal webhooks, durable reconciliation, refunds and robust idempotency.
 3. Confirm exact product specifications, variant, current CJ warehouse inventory and destination-specific shipping.
-4. Implement secure CJ order submission and supplier status/tracking updates.
+4. Implement secure CJ order submission and supplier status/tracking updates, with duplicate-order protection and adult review.
 5. Confirm commercial-use permission for supplier images and videos.
 6. Set a final retail price based on landed cost, fees, taxes, refunds and support costs.
 7. Complete adult-managed business, payment-provider and legal/compliance setup.
