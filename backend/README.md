@@ -51,16 +51,16 @@ The order tables enforce sandbox-only environment/provider values, the fixed SKU
 
 ## Before accepting any real orders
 
-1. Use an authorized, signed-in Preview browser session to complete and verify a PayPal Sandbox buyer-approval/capture test.
-2. Register the PayPal Sandbox webhook and configure its ID as a Preview-only Secret, then verify signature validation and reconciliation end to end.
+1. Use an authorized, signed-in Preview browser session to complete a PayPal Sandbox buyer-approval and capture test.
+2. Register the PayPal Sandbox webhook, configure its ID as a Preview-only Secret, and verify signature validation and reconciliation end to end.
 3. Add refund handling and continue testing durable reconciliation and idempotency.
-3. Confirm exact product specifications, variant, current CJ warehouse inventory and destination-specific shipping.
-4. Implement secure CJ order submission and supplier status/tracking updates, with duplicate-order protection and adult review.
-5. Confirm commercial-use permission for supplier images and videos.
-6. Set a final retail price based on landed cost, fees, taxes, refunds and support costs.
-7. Complete adult-managed business, payment-provider and legal/compliance setup.
-8. Collect only necessary customer information and protect it appropriately.
-9. Publish accurate contact, shipping, returns, privacy and terms information.
-10. Complete an adult-led production review before considering any live payments.
+4. Confirm exact product specifications, selected variant, current CJ warehouse inventory, and destination-specific shipping.
+5. Implement secure CJ order submission and supplier status/tracking updates, with duplicate-order protection and adult review.
+6. Confirm commercial-use permission for supplier images and videos.
+7. Set a final retail price based on landed cost, fees, taxes, refunds, and support costs.
+8. Complete adult-managed business, payment-provider, and legal/compliance setup.
+9. Collect only necessary customer information and protect it appropriately.
+10. Publish accurate contact, shipping, returns, privacy, and terms information.
+11. Complete an adult-led production review before considering any live payments.
 
 Never commit supplier or payment secrets. Store them only as encrypted Vercel environment variables managed by an authorized adult. Never enable live payments or supplier orders as part of this development branch.
