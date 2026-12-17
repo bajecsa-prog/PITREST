@@ -23,6 +23,7 @@ Separate serverless API project for the PetEase storefront.
 - Database: `neondb`.
 - Tables: `petease_sandbox_orders` and `petease_sandbox_order_events`.
 - Vercel `DATABASE_URL` and PayPal Sandbox variables are Secrets, scoped only to Preview deployments for the `paypal-sandbox-checkout` Git branch.
+- `CJ_API_KEY` must be configured as a newly rotated Preview-only Secret by the responsible adult before live CJ product/warehouse inventory lookups can work. The previously exposed CJ key must not be reused.
 - `PAYPAL_SANDBOX_WEBHOOK_ID` must be configured as a Preview-only Secret for the same Git branch after an adult registers the Sandbox webhook URL. The handler fails closed until it is present.
 - `PETEASE_ADMIN_TOKEN` must be configured as a strong, Preview-only Secret by the responsible adult before using the protected Neon order-status, CJ order-status, or Sandbox refund endpoints.
 - `PAYPAL_SANDBOX_REFUNDS_ENABLED=true` is a separate Preview-only opt-in. Leave it unset until an adult is ready to test refunds.
@@ -50,7 +51,7 @@ The order tables enforce sandbox-only environment/provider values, the fixed SKU
 - The webhook handler verifies the original event payload with PayPal and reconciles completed refund notifications against PayPal's Sandbox refund record. It still needs an actual Sandbox webhook subscription and signed-in end-to-end test.
 - The current branch head `4e227cdd6cd064dcefa3d696d42d44666836e1d1` is deployed as READY Preview builds for both `petease-api` and `petease-preview` (17 December 2026). GitHub Actions workflow run #87 passed for that commit; automated CI is not a live PayPal test.
 - Vercel SSO remains enabled on generated API Preview URLs. The storefront uses `https://petease-api.vercel.app`; before browser checkout or PayPal webhook tests, that project's public custom domain must be assigned to the current Sandbox Preview deployment. Do not disable SSO for generated Preview URLs.
-- The API project's Preview branch currently has `DATABASE_URL`, `PAYPAL_SANDBOX_CLIENT_ID`, `PAYPAL_SANDBOX_CLIENT_SECRET`, and `PAYPAL_SANDBOX_ENABLED` configured for `paypal-sandbox-checkout`. No Production variables are configured for this Sandbox integration. `PETEASE_ADMIN_TOKEN` and `PAYPAL_SANDBOX_WEBHOOK_ID` are still missing; keep refunds disabled until `PAYPAL_SANDBOX_REFUNDS_ENABLED` is deliberately configured by the responsible adult.
+- The API project's Preview branch currently has `DATABASE_URL`, `PAYPAL_SANDBOX_CLIENT_ID`, `PAYPAL_SANDBOX_CLIENT_SECRET`, and `PAYPAL_SANDBOX_ENABLED` configured for `paypal-sandbox-checkout`. No Production variables are configured for this Sandbox integration. `CJ_API_KEY`, `PETEASE_ADMIN_TOKEN`, and `PAYPAL_SANDBOX_WEBHOOK_ID` are still missing; keep refunds disabled until `PAYPAL_SANDBOX_REFUNDS_ENABLED` is deliberately configured by the responsible adult.
 - Unit tests mock external PayPal and database calls; they are not live Sandbox end-to-end tests.
 - Shipping-address collection, destination-specific shipping calculation at checkout, tax/compliance, customer support, customer notifications and CJ order fulfillment are not implemented.
 - No live payment, real customer order, or supplier order is accepted.
