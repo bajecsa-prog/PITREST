@@ -30,11 +30,12 @@ This is a storefront and Sandbox development project, not a live store.
 - PayPal integration is Sandbox-only and restricted to the dedicated Vercel Preview origin.
 - Neon database branch `petease-sandbox` contains sandbox-only order and event tables.
 - PayPal Sandbox create/capture handlers persist order records in Neon on the development branch.
-- An administrator-only, read-only Neon order-status endpoint and a full-refund endpoint are implemented for PayPal Sandbox. It rejects browser-origin requests, requires a strong admin token, and has an additional `PAYPAL_SANDBOX_REFUNDS_ENABLED=true` opt-in. It is not exposed in the storefront.
-- Latest verified GitHub Actions run before the new admin status endpoint: 31/31 backend tests passed. CI is being rerun for the latest addition.
-- API and storefront Preview deployments are READY for branch commit `9bf72a991833ded6d6c94b1e686d33b70a44a2c3`.
-- The admin status endpoint and refund endpoint are not linked from the storefront; both require adult-managed credentials. A real signed-in, adult-supervised PayPal Sandbox buyer-approval/capture/refund test remains pending. The webhook ID is not configured.
-- The refund enable flag and admin token are not configured in Vercel, so the refund endpoint remains locked.
+- The webhook endpoint verifies PayPal signatures using the original event JSON, validates completed captures, and reconciles completed refund notifications against PayPal Sandbox.
+- An administrator-only Neon order-status endpoint and full-refund endpoint are implemented. Both reject browser-origin requests and require a strong admin token. The refund route also requires the separate `PAYPAL_SANDBOX_REFUNDS_ENABLED=true` flag.
+- The latest completed CI run before the refund-webhook enhancement passed 37/37 backend tests, API/storefront syntax checks, and production-checkout-disabled guards. The latest webhook changes are undergoing CI verification.
+- API and storefront Preview deployments were READY for the prior commit; the latest webhook enhancement needs its own deployment before end-to-end testing.
+- The admin endpoints are not linked from the storefront. The admin token and refund opt-in are not configured in Vercel, so those operations remain locked.
+- A real signed-in, adult-supervised PayPal Sandbox buyer-approval/capture/refund test remains pending. The webhook ID is not configured.
 - CJ supplier order submission/fulfillment is not implemented. Production checkout remains disabled.
 
 ## Files
