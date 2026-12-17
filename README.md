@@ -32,8 +32,10 @@ This is a storefront and Sandbox development project, not a live store.
 - Vercel `DATABASE_URL` is a Secret scoped only to Preview deployments for the `paypal-sandbox-checkout` branch.
 - PayPal Sandbox create/capture handlers now persist order records in Neon on the development branch.
 - GitHub Actions dependency and syntax checks have passed on the latest verified commit.
-- The latest code still needs a fresh Vercel deployment and an end-to-end Sandbox test; the Vercel daily deployment quota was reached.
-- No verified PayPal webhook handler or CJ supplier order/fulfillment integration is implemented.
+- The API and storefront Preview deployments are READY for commit `f859429fcd5ac7f704ee2a5c76b2a718c8cc87d4`.
+- Automated backend suite: 23/23 unit tests pass; the real PayPal Sandbox buyer-approval/capture test remains pending.
+- The Preview API is protected by Vercel team SSO, so a signed-in, adult-supervised browser session is needed for the end-to-end test.
+- The PayPal Sandbox webhook handler is implemented but still needs a Sandbox webhook ID and end-to-end verification. CJ supplier order/fulfillment is not implemented.
 - Production checkout remains disabled.
 
 ## Files
