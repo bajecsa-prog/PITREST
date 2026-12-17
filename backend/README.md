@@ -42,7 +42,7 @@ The order tables enforce sandbox-only environment/provider values, the fixed SKU
 - The protected CJ order-status endpoint exposes only tracking/status data and requires an admin bearer token.
 - The Neon schema and sandbox persistence handlers are implemented on the development branch.
 - GitHub Actions syntax/dependency checks have passed on the last checked commit.
-- The API and storefront Preview deployments are READY for commit `f859429fcd5ac7f704ee2a5c76b2a718c8cc87d4`.
+- The API and storefront Preview deployments are READY for commit `52b4e80d16735195cb1a41d7350a37e985d83f05`.
 - The PayPal Sandbox webhook handler is deployed as code but is not configured or end-to-end tested; it requires `PAYPAL_SANDBOX_WEBHOOK_ID`.
 - Vercel team SSO protects the Preview API. The unauthenticated GitHub runner cannot reach its JSON endpoints; a signed-in, adult-supervised browser test is still required.
 - The automated suite passes 23/23 unit tests. These tests mock external payment and database calls; they are not a buyer-approval/capture test.
