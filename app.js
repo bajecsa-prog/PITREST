@@ -9,6 +9,9 @@
   const MAX_CART = 99;
   let qty = 1;
   let cart = 0;
+  let sandboxReady = false;
+  let sandboxPayButton = null;
+  let checkoutInProgress = false;
 
   try {
     const saved = Number.parseInt(localStorage.getItem(KEY) || '0', 10);
@@ -45,8 +48,14 @@
       : '<p>Your bag is empty for now.</p>';
 
     const checkout = $('checkout');
+    checkout.hidden = sandboxReady;
     checkout.disabled = true;
-    checkout.textContent = 'Checkout coming soon';
+    checkout.textContent = 'Sandbox checkout unavailable';
+    if (sandboxPayButton) {
+      const unavailable = cart < 1 || cart > 10 || checkoutInProgress;
+      sandboxPayButton.toggleAttribute('disabled', unavailable);
+      sandboxPayButton.setAttribute('aria-disabled', String(unavailable));
+    }
   }
 
   function save() {
@@ -148,7 +157,6 @@
       const config = await configResponse.json();
       if (!configResponse.ok || !config.enabled || config.environment !== 'sandbox' || !config.clientId) return;
 
-      mount.hidden = false;
       status.textContent = 'PayPal sandbox test mode only. No real payments.';
       await new Promise((resolve, reject) => {
         const script = document.createElement('script');
@@ -174,9 +182,15 @@
       const paypalButton = document.createElement('paypal-button');
       paypalButton.setAttribute('type', 'pay');
       paypalButton.setAttribute('class', 'paypal-gold');
+      sandboxPayButton = paypalButton;
       buttonHost.replaceChildren(paypalButton);
+      sandboxReady = true;
+      mount.hidden = false;
+      render();
       const session = sdk.createPayPalOneTimePaymentSession({
         onApprove: async data => {
+          checkoutInProgress = true;
+          render();
           status.textContent = 'Completing sandbox test…';
           const response = await fetch('https://petease-api.vercel.app/api/paypal-capture-order', {
             method: 'POST',
@@ -187,9 +201,18 @@
           const result = await response.json();
           if (!response.ok || !result.ok) throw new Error(result.error || 'Sandbox capture failed');
           status.textContent = 'Sandbox test completed. No real money was collected.';
+          cart = 0;
+          checkoutInProgress = false;
+          save();
         },
-        onCancel: () => { status.textContent = 'Sandbox payment cancelled.'; },
+        onCancel: () => {
+          checkoutInProgress = false;
+          render();
+          status.textContent = 'Sandbox payment cancelled.';
+        },
         onError: error => {
+          checkoutInProgress = false;
+          render();
           status.textContent = 'PayPal sandbox error: ' + (error?.message || 'Please try again.');
         }
       });
@@ -198,6 +221,8 @@
           status.textContent = 'For this sandbox test, choose 1–10 items.';
           return;
         }
+        checkoutInProgress = true;
+        render();
         status.textContent = 'Opening PayPal sandbox…';
         const createOrder = fetch('https://petease-api.vercel.app/api/paypal-create-order', {
           method: 'POST',
@@ -209,14 +234,50 @@
           if (!response.ok || !result.ok || !result.orderId) throw new Error(result.error || 'Could not create sandbox order');
           return { orderId: result.orderId };
         });
-        await session.start({ presentationMode: 'auto' }, createOrder);
+        try {
+          await session.start({ presentationMode: 'auto' }, createOrder);
+        } catch (error) {
+          checkoutInProgress = false;
+          render();
+          status.textContent = 'PayPal sandbox error: ' + (error?.message || 'Please try again.');
+        }
       });
     } catch (_) {
+      sandboxReady = false;
       mount.hidden = true;
       status.textContent = 'PayPal sandbox is not configured yet.';
+      render();
     }
   }
   initPayPalSandbox();
+
+  // Read-only CJ stock check for the exact selected SKU. Never treats factory stock as warehouse stock.
+  const supplierStatus = $('supplierStatus');
+  if (supplierStatus) {
+    fetch(API_BASE + '/api/cj-product', { cache: 'no-store', mode: 'cors' })
+      .then(async response => {
+        const data = await response.json();
+        if (!response.ok || !data.ok || !data.inventoryChecked) throw new Error('Stock check unavailable');
+        const variant = data.product?.variants?.find(item => item.variantSku === 'CJMY200580801AZ');
+        if (!variant) throw new Error('Selected variant not found');
+        const usRows = (variant.inventoryByCountry || []).filter(item => item.countryCode === 'US');
+        const known = usRows.map(item => item.cjInventory).filter(value => Number.isFinite(value));
+        if (!known.length) {
+          supplierStatus.textContent = 'CJ US warehouse stock: not confirmed. Availability must be checked before an order.';
+          supplierStatus.dataset.state = 'unknown';
+          return;
+        }
+        const total = known.reduce((sum, value) => sum + value, 0);
+        supplierStatus.textContent = total > 0
+          ? 'CJ US warehouse stock check: ' + total + ' unit(s) reported. Stock can change before dispatch.'
+          : 'CJ reports no stock for this variant in US warehouses right now.';
+        supplierStatus.dataset.state = total > 0 ? 'available' : 'unavailable';
+      })
+      .catch(() => {
+        supplierStatus.textContent = 'CJ stock status is temporarily unavailable. Availability is not guaranteed.';
+        supplierStatus.dataset.state = 'unknown';
+      });
+  }
 
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const revealTargets = document.querySelectorAll('.hero-copy,.hero-art,.product-visual,.product-info,.benefit-grid article,.how-art,.how > div:last-child,.quote .wrap,.faq > div,.final-cta .wrap');
