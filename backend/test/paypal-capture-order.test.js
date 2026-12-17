@@ -15,7 +15,7 @@ function responseRecorder() {
   };
 }
 
-function request(body, origin = "https://bajecsa-prog.github.io", method = "POST") {
+function request(body, origin = "https://petease-preview-git-paypal-sandbox-checkout-bajecsa-4544.vercel.app", method = "POST") {
   return { method, headers: { origin }, body };
 }
 
@@ -69,6 +69,16 @@ test("returns an already-recorded sandbox capture without capturing again", asyn
   assert.equal(res.body.sandbox, true);
   assert.equal(called, false);
   if (previous === undefined) delete process.env.PAYPAL_SANDBOX_ENABLED;
+});
+
+test("rejects the public storefront origin before accessing PayPal or Neon", async () => {
+  let called = false;
+  global.fetch = async () => { called = true; throw new Error("unexpected"); };
+  db.query = async () => { called = true; throw new Error("unexpected"); };
+  const res = responseRecorder();
+  await handler(request({ orderId: "5O190127TN364715T" }, "https://bajecsa-prog.github.io"), res);
+  assert.equal(res.statusCode, 403);
+  assert.equal(called, false);
 });
 
 test("validates the PayPal order and persists a completed sandbox capture", async () => {
