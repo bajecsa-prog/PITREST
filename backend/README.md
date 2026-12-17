@@ -7,6 +7,7 @@ Separate serverless API project for the PetEase storefront.
 - `GET /api/health` — basic service status only; it does not indicate checkout readiness.
 - `GET /api/cj-health` — authenticates with CJ using the server-side API key and returns a sanitized status.
 - `GET /api/cj-product` — read-only lookup of PetEase by CJ product ID; fetches variants, inventory data and an example US shipping quote. It never creates an order or returns access tokens.
+- `GET /api/admin-order-status?orderId=...` — read-only Neon Sandbox order summary. Requires a strong `PETEASE_ADMIN_TOKEN`, rejects browser-origin requests, and returns only allowlisted order fields without addresses, contact details, capture IDs, or raw events.
 - `GET /api/cj-order-status?orderId=...` — protected, read-only CJ order lookup. Requires `Authorization: Bearer <PETEASE_ADMIN_TOKEN>`; returns only order status and tracking fields, not recipient details.
 - `GET /api/paypal-config` — exposes the sandbox client ID only when sandbox mode is explicitly enabled and the request comes from the dedicated Preview storefront origin.
 - `POST /api/paypal-create-order` — creates a PayPal Sandbox order and records it in Neon before returning the order ID.
@@ -23,7 +24,7 @@ Separate serverless API project for the PetEase storefront.
 - Tables: `petease_sandbox_orders` and `petease_sandbox_order_events`.
 - Vercel `DATABASE_URL` and PayPal Sandbox variables are Secrets, scoped only to Preview deployments for the `paypal-sandbox-checkout` Git branch.
 - `PAYPAL_SANDBOX_WEBHOOK_ID` must be configured as a Preview-only Secret for the same Git branch after an adult registers the Sandbox webhook URL. The handler fails closed until it is present.
-- `PETEASE_ADMIN_TOKEN` must be configured as a strong, Preview-only Secret by the responsible adult before using the protected CJ order-status or Sandbox refund endpoints.
+- `PETEASE_ADMIN_TOKEN` must be configured as a strong, Preview-only Secret by the responsible adult before using the protected Neon order-status, CJ order-status, or Sandbox refund endpoints.
 - `PAYPAL_SANDBOX_REFUNDS_ENABLED=true` is a separate Preview-only opt-in. Leave it unset until an adult is ready to test refunds.
 - The connection string is never stored in GitHub or frontend code.
 - The API uses the `pg` driver with a small, lazily initialized connection pool.
@@ -42,8 +43,8 @@ The order tables enforce sandbox-only environment/provider values, the fixed SKU
 - Storefront and PayPal are preview/Sandbox only.
 - CJ product and order-status integrations are read-only; they do not create supplier orders.
 - The Neon schema and sandbox persistence handlers are implemented on the development branch.
-- The new refund endpoint is sandbox-only, administrator-authenticated, explicitly disabled unless separately opted in, and has unit tests for authorization, origin rejection, amount checks, idempotency and pending/completed states.
-- The latest code changes still require GitHub Actions verification and a new Preview deployment before any signed-in browser test.
+- The full-refund endpoint is Sandbox-only, administrator-authenticated, explicitly disabled unless separately opted in, and tested for authorization, origin rejection, amount checks, idempotency and pending/completed states. The new read-only Neon order-status endpoint returns an allowlisted summary and has authorization/privacy tests.
+- The latest admin order-status changes still require GitHub Actions verification and a new Preview deployment before any signed-in browser test.
 - The PayPal Sandbox webhook handler still requires `PAYPAL_SANDBOX_WEBHOOK_ID` and end-to-end verification.
 - Vercel team SSO protects Preview deployments. A signed-in, adult-supervised browser session is needed for PayPal buyer-approval/capture and refund testing.
 - Unit tests mock external PayPal and database calls; they are not live Sandbox end-to-end tests.
