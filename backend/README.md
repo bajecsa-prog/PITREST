@@ -13,7 +13,7 @@ Separate serverless API project for the PetEase storefront.
 - `POST /api/paypal-create-order` — creates a PayPal Sandbox order and records it in Neon before returning the order ID.
 - `POST /api/paypal-capture-order` — validates and captures a Sandbox order, then records its capture status in Neon.
 - `POST /api/paypal-refund-order` — admin-only, full Sandbox refund for a completed order. Requires a strong `PETEASE_ADMIN_TOKEN`, `PAYPAL_SANDBOX_ENABLED=true`, and the separate `PAYPAL_SANDBOX_REFUNDS_ENABLED=true` opt-in. It rejects browser-origin requests, uses PayPal's idempotency header, and records a sanitized refund event. It is not exposed in the storefront.
-- `POST /api/paypal-webhook` — verifies PayPal Sandbox webhook signatures through PayPal's verification API, validates completed captures against the stored order and fixed SKU/price, and records verified events idempotently.
+- `POST /api/paypal-webhook` — preserves the original event JSON for PayPal signature verification, reconciles completed captures and completed refund notifications against PayPal's Sandbox API, and records sanitized events idempotently.
 - `POST /api/orders` — deliberately returns HTTP 503. General checkout and supplier fulfillment are not open.
 
 ## Sandbox database
@@ -40,12 +40,12 @@ The order tables enforce sandbox-only environment/provider values, the fixed SKU
 
 ## Current readiness and remaining work
 
-- Storefront and PayPal are preview/Sandbox only.
+- Storefront and PayPal are Preview/Sandbox only.
 - CJ product and order-status integrations are read-only; they do not create supplier orders.
 - The Neon schema and sandbox persistence handlers are implemented on the development branch.
-- The full-refund endpoint is Sandbox-only, administrator-authenticated, explicitly disabled unless separately opted in, and tested for authorization, origin rejection, amount checks, idempotency and pending/completed states. The new read-only Neon order-status endpoint returns an allowlisted summary and has authorization/privacy tests.
-- The latest admin order-status changes still require GitHub Actions verification and a new Preview deployment before any signed-in browser test.
-- The PayPal Sandbox webhook handler still requires `PAYPAL_SANDBOX_WEBHOOK_ID` and end-to-end verification.
+- The full-refund endpoint is Sandbox-only, administrator-authenticated, explicitly disabled unless separately opted in, and tested for authorization, origin rejection, amount checks, idempotency and pending/completed states.
+- The read-only Neon order-status endpoint returns an allowlisted summary and has authorization/privacy tests.
+- The webhook handler now verifies the original event payload with PayPal and can reconcile completed refund notifications, but still needs an actual Sandbox webhook subscription and signed-in end-to-end test.
 - Vercel team SSO protects Preview deployments. A signed-in, adult-supervised browser session is needed for PayPal buyer-approval/capture and refund testing.
 - Unit tests mock external PayPal and database calls; they are not live Sandbox end-to-end tests.
 - Shipping-address handling, tax/compliance, customer support, customer notifications and CJ order fulfillment are not implemented.
