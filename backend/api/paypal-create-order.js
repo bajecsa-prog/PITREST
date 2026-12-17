@@ -29,7 +29,6 @@ async function getAccessToken() {
 
 module.exports = async function handler(req, res) {
   const allowedOrigins = [
-    "https://bajecsa-prog.github.io",
     "https://petease-preview-git-paypal-sandbox-checkout-bajecsa-4544.vercel.app"
   ];
   const origin = req.headers.origin;
