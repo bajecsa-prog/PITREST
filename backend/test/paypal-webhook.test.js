@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const handler = require("../api/paypal-webhook");
+const db = require("../lib/db");
 
 function responseRecorder() {
   return {
@@ -24,6 +25,8 @@ function request(body, headers = {}, method = "POST") {
 }
 
 const originalFetch = global.fetch;
+const originalQuery = db.query;
+const originalConnect = db.connect;
 const envKeys = [
   "PAYPAL_SANDBOX_ENABLED",
   "PAYPAL_SANDBOX_WEBHOOK_ID",
@@ -49,6 +52,8 @@ const validHeaders = {
 
 test.afterEach(() => {
   global.fetch = originalFetch;
+  db.query = originalQuery;
+  db.connect = originalConnect;
   for (const key of envKeys) {
     if (originalEnv[key] === undefined) delete process.env[key];
     else process.env[key] = originalEnv[key];
@@ -103,6 +108,24 @@ test("rejects a webhook when PayPal signature verification fails", async () => {
   assert.equal(verificationCalls, 1);
 });
 
+test("preserves the exact original event JSON in PayPal signature verification", async () => {
+  configureSandbox();
+  const originalEvent = '{ "event_type" : "CHECKOUT.ORDER.APPROVED", "id" : "evt_3" }';
+  let verificationBody = "";
+  global.fetch = async (url, options = {}) => {
+    if (String(url).endsWith("/v1/oauth2/token")) {
+      return { ok: true, json: async () => ({ access_token: "test-token", expires_in: 300 }) };
+    }
+    verificationBody = options.body;
+    return { ok: true, json: async () => ({ verification_status: "SUCCESS" }) };
+  };
+
+  const res = responseRecorder();
+  await handler(request(originalEvent, validHeaders), res);
+  assert.equal(res.statusCode, 200);
+  assert.ok(verificationBody.includes('"webhook_event":' + originalEvent));
+});
+
 test("acknowledges verified non-capture events without touching the order database", async () => {
   configureSandbox();
   const calls = [];
@@ -113,12 +136,142 @@ test("acknowledges verified non-capture events without touching the order databa
     }
     return { ok: true, json: async () => ({ verification_status: "SUCCESS" }) };
   };
+  let dbCalled = false;
+  db.query = async () => { dbCalled = true; throw new Error("unexpected"); };
 
   const res = responseRecorder();
-  await handler(request({ id: "evt_3", event_type: "CHECKOUT.ORDER.APPROVED" }, validHeaders), res);
+  await handler(request({ id: "evt_4", event_type: "CHECKOUT.ORDER.APPROVED" }, validHeaders), res);
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.ok, true);
   assert.equal(res.body.ignored, true);
   assert.ok(calls.some(url => url.endsWith("/v1/notifications/verify-webhook-signature")));
+  assert.equal(dbCalled, false);
   assert.equal(res.headers["Cache-Control"], "no-store");
+});
+
+test("records a verified full Sandbox refund and reconciles the order status", async () => {
+  configureSandbox();
+  const event = {
+    id: "evt_refund_full",
+    event_type: "PAYMENT.CAPTURE.REFUNDED",
+    resource: {
+      id: "REFUND12345",
+      status: "COMPLETED",
+      amount: { currency_code: "USD", value: "35.98" },
+      links: [{
+        rel: "up",
+        href: "https://api.sandbox.paypal.com/v2/payments/captures/CAPTURE12345",
+        method: "GET"
+      }]
+    }
+  };
+  const calls = [];
+  global.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (String(url).endsWith("/v1/oauth2/token")) {
+      return { ok: true, json: async () => ({ access_token: "test-token", expires_in: 300 }) };
+    }
+    if (String(url).endsWith("/verify-webhook-signature")) {
+      return { ok: true, json: async () => ({ verification_status: "SUCCESS" }) };
+    }
+    if (String(url).endsWith("/v2/payments/refunds/REFUND12345")) {
+      return {
+        ok: true,
+        json: async () => ({
+          id: "REFUND12345",
+          status: "COMPLETED",
+          amount: { currency_code: "USD", value: "35.98" },
+          seller_payable_breakdown: {
+            total_refunded_amount: { currency_code: "USD", value: "35.98" }
+          },
+          links: [{
+            rel: "up",
+            href: "https://api-m.sandbox.paypal.com/v2/payments/captures/CAPTURE12345"
+          }]
+        })
+      };
+    }
+    throw new Error("unexpected PayPal URL");
+  };
+
+  db.query = async (sql, values) => {
+    assert.match(sql, /WHERE paypal_capture_id = \$1/);
+    assert.deepEqual(values, ["CAPTURE12345"]);
+    return {
+      rows: [{
+        id: 12, sku: "CJMY200580801AZ", quantity: 2, currency: "USD",
+        amount: "35.98", payment_status: "completed"
+      }]
+    };
+  };
+  const statements = [];
+  db.connect = async () => ({
+    async query(sql, values) { statements.push({ sql, values }); return { rows: [] }; },
+    release() {}
+  });
+
+  const res = responseRecorder();
+  await handler(request(event, validHeaders), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.refunded, true);
+  assert.ok(calls.some(call => call.url.endsWith("/v2/payments/refunds/REFUND12345")));
+  assert.ok(statements.some(item => item.sql.includes("SET payment_status = 'refunded'")));
+  assert.ok(statements.some(item => item.sql.includes("INSERT INTO petease_sandbox_order_events")));
+  assert.equal(statements.at(-1).sql, "COMMIT");
+});
+
+test("records partial refund notification without marking the order fully refunded", async () => {
+  configureSandbox();
+  const event = {
+    id: "evt_refund_partial",
+    event_type: "PAYMENT.CAPTURE.REFUNDED",
+    resource: {
+      id: "REFUNDPARTIAL1",
+      status: "COMPLETED",
+      amount: { currency_code: "USD", value: "10.00" },
+      links: [{
+        rel: "up",
+        href: "https://api.sandbox.paypal.com/v2/payments/captures/CAPTURE12345"
+      }]
+    }
+  };
+  global.fetch = async url => {
+    if (String(url).endsWith("/v1/oauth2/token")) {
+      return { ok: true, json: async () => ({ access_token: "test-token", expires_in: 300 }) };
+    }
+    if (String(url).endsWith("/verify-webhook-signature")) {
+      return { ok: true, json: async () => ({ verification_status: "SUCCESS" }) };
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        id: "REFUNDPARTIAL1",
+        status: "COMPLETED",
+        amount: { currency_code: "USD", value: "10.00" },
+        seller_payable_breakdown: {
+          total_refunded_amount: { currency_code: "USD", value: "10.00" }
+        },
+        links: [{ rel: "up", href: "https://api.sandbox.paypal.com/v2/payments/captures/CAPTURE12345" }]
+      })
+    };
+  };
+  db.query = async () => ({
+    rows: [{
+      id: 13, sku: "CJMY200580801AZ", quantity: 2, currency: "USD",
+      amount: "35.98", payment_status: "completed"
+    }]
+  });
+  const statements = [];
+  db.connect = async () => ({
+    async query(sql, values) { statements.push({ sql, values }); return { rows: [] }; },
+    release() {}
+  });
+
+  const res = responseRecorder();
+  await handler(request(event, validHeaders), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.partialRefund, true);
+  assert.equal(statements.some(item => item.sql.includes("SET payment_status = 'refunded'")), false);
+  assert.ok(statements.some(item => item.values?.[2] === event.event_type));
+  assert.equal(statements.at(-1).sql, "COMMIT");
 });
