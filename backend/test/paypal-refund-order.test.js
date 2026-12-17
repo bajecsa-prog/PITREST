@@ -219,6 +219,6 @@ test("records pending provider refunds without marking the order refunded", asyn
   assert.equal(res.statusCode, 202);
   assert.equal(res.body.status, "PENDING");
   assert.equal(statements.some(item => item.sql.includes("SET payment_status = 'refunded'")), false);
-  assert.ok(statements.some(item => item.sql.includes("sandbox.payment.refund_pending")));
+  assert.ok(statements.some(item => item.values?.[2] === "sandbox.payment.refund_pending"));
   assert.ok(statements.some(item => item.sql === "COMMIT"));
 });
