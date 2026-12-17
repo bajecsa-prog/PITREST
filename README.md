@@ -30,10 +30,10 @@ This is a storefront and Sandbox development project, not a live store.
 - PayPal integration is Sandbox-only and restricted to the dedicated Vercel Preview origin.
 - Neon database branch `petease-sandbox` contains sandbox-only order and event tables.
 - PayPal Sandbox create/capture handlers persist order records in Neon on the development branch.
-- An administrator-only full-refund endpoint is implemented for PayPal Sandbox. It rejects browser-origin requests, requires a strong admin token, and has an additional `PAYPAL_SANDBOX_REFUNDS_ENABLED=true` opt-in. It is not exposed in the storefront.
-- Latest verified GitHub Actions run: 31/31 backend tests passed; syntax checks and the production-checkout-disabled guards passed.
+- An administrator-only, read-only Neon order-status endpoint and a full-refund endpoint are implemented for PayPal Sandbox. It rejects browser-origin requests, requires a strong admin token, and has an additional `PAYPAL_SANDBOX_REFUNDS_ENABLED=true` opt-in. It is not exposed in the storefront.
+- Latest verified GitHub Actions run before the new admin status endpoint: 31/31 backend tests passed. CI is being rerun for the latest addition.
 - API and storefront Preview deployments are READY for branch commit `9bf72a991833ded6d6c94b1e686d33b70a44a2c3`.
-- A real signed-in, adult-supervised PayPal Sandbox buyer-approval/capture/refund test remains pending. The webhook ID is not configured.
+- The admin status endpoint and refund endpoint are not linked from the storefront; both require adult-managed credentials. A real signed-in, adult-supervised PayPal Sandbox buyer-approval/capture/refund test remains pending. The webhook ID is not configured.
 - The refund enable flag and admin token are not configured in Vercel, so the refund endpoint remains locked.
 - CJ supplier order submission/fulfillment is not implemented. Production checkout remains disabled.
 
