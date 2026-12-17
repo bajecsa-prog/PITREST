@@ -154,7 +154,10 @@ test("validates the PayPal order and persists a completed sandbox capture", asyn
   assert.equal(res.body.captureId, "CAPTURE123");
   assert.equal(res.body.sandbox, true);
   assert.ok(calls.some(call => call.url.endsWith("/capture")));
-  assert.ok(statements.some(item => item.sql.includes("UPDATE petease_sandbox_orders")));
+  const update = statements.find(item => item.sql.includes("UPDATE petease_sandbox_orders"));
+  assert.ok(update);
+  assert.match(update.sql, /payment_status IN \\('created', 'approved', 'completed'\\)/);
+  assert.doesNotMatch(update.sql, /payment_status <> 'completed'/);
   assert.ok(statements.some(item => item.sql.includes("INSERT INTO petease_sandbox_order_events")));
   assert.ok(statements.some(item => item.sql === "COMMIT"));
 });
@@ -194,4 +197,25 @@ test("rejects a PayPal order whose amount does not match the stored order", asyn
   await handler(request({ orderId: "5O190127TN364715T" }), res);
   assert.equal(res.statusCode, 400);
   assert.equal(res.body.error, "PAYPAL_ORDER_VALIDATION_FAILED");
+});
+
+
+test("refuses to recapture an already-refunded Sandbox order", async () => {
+  db.query = async () => ({
+    rows: [{
+      id: 9, sku: "CJMY200580801AZ", quantity: 1, currency: "USD",
+      amount: "17.99", payment_status: "refunded", paypal_capture_id: "CAPTURE-REFUNDED"
+    }]
+  });
+  let paypalCalled = false;
+  global.fetch = async () => {
+    paypalCalled = true;
+    throw new Error("unexpected PayPal request");
+  };
+  const res = responseRecorder();
+  await handler(request({ orderId: "5O190127TN364715T" }), res);
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.status, "REFUNDED");
+  assert.equal(res.body.error, "SANDBOX_ORDER_ALREADY_REFUNDED");
+  assert.equal(paypalCalled, false);
 });
