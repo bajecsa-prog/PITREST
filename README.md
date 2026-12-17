@@ -5,7 +5,7 @@ A mobile-first storefront preview for the **PetEase 2-in-1 Pet Hair Removal Roll
 ## Project links
 
 - Development branch: `paypal-sandbox-checkout`
-- Storefront preview: https://petease-preview-git-paypal-sandbox-checkout-bajecsa-4544.vercel.app
+- Storefront Preview: https://petease-preview-git-paypal-sandbox-checkout-bajecsa-4544.vercel.app
 - Public static preview: https://bajecsa-prog.github.io/PITREST/
 - Backend project: `petease-api`
 
@@ -26,23 +26,22 @@ Prices, stock and shipping are subject to change. Factory inventory is not the s
 This is a storefront and Sandbox development project, not a live store.
 
 - Cart interactions are implemented locally in the browser.
-- CJ endpoints perform read-only product, inventory and shipping checks.
-- PayPal integration is Sandbox-only and restricted to the dedicated Vercel preview origin.
+- CJ endpoints perform read-only product, inventory, shipping and protected tracking checks.
+- PayPal integration is Sandbox-only and restricted to the dedicated Vercel Preview origin.
 - Neon database branch `petease-sandbox` contains sandbox-only order and event tables.
-- Vercel `DATABASE_URL` is a Secret scoped only to Preview deployments for the `paypal-sandbox-checkout` branch.
-- PayPal Sandbox create/capture handlers now persist order records in Neon on the development branch.
-- GitHub Actions dependency and syntax checks have passed on the latest verified commit.
-- The API and storefront Preview deployments are READY for commit `f859429fcd5ac7f704ee2a5c76b2a718c8cc87d4`.
-- Automated backend suite: 23/23 unit tests pass; the real PayPal Sandbox buyer-approval/capture test remains pending.
-- The Preview API is protected by Vercel team SSO, so a signed-in, adult-supervised browser session is needed for the end-to-end test.
-- The PayPal Sandbox webhook handler is implemented but still needs a Sandbox webhook ID and end-to-end verification. CJ supplier order/fulfillment is not implemented.
-- Production checkout remains disabled.
+- PayPal Sandbox create/capture handlers persist order records in Neon on the development branch.
+- An administrator-only full-refund endpoint is implemented for PayPal Sandbox. It rejects browser-origin requests, requires a strong admin token, and has an additional `PAYPAL_SANDBOX_REFUNDS_ENABLED=true` opt-in. It is not exposed in the storefront.
+- Latest verified GitHub Actions run: 31/31 backend tests passed; syntax checks and the production-checkout-disabled guards passed.
+- API and storefront Preview deployments are READY for branch commit `9bf72a991833ded6d6c94b1e686d33b70a44a2c3`.
+- A real signed-in, adult-supervised PayPal Sandbox buyer-approval/capture/refund test remains pending. The webhook ID is not configured.
+- The refund enable flag and admin token are not configured in Vercel, so the refund endpoint remains locked.
+- CJ supplier order submission/fulfillment is not implemented. Production checkout remains disabled.
 
 ## Files
 
 - `index.html` — storefront markup
 - `styles.css` — responsive styles
-- `app.js` — cart interactions and preview-only Sandbox test UI
+- `app.js` — cart interactions and Preview-only Sandbox test UI
 - `backend/api/` — serverless API handlers
 - `backend/db/schema.sql` — sandbox-only order database schema
 
@@ -52,6 +51,6 @@ No frontend build step is required. Open `index.html` in a browser or serve the 
 
 ## Before any real launch
 
-An authorized adult must handle the business, payment provider, legal/compliance and customer-support setup. The project still needs verified payment webhooks, refund/reconciliation workflows, destination-specific shipping and inventory checks, supplier fulfillment, tracking, and published policies.
+An authorized adult must handle the business, payment provider, legal/compliance and customer-support setup. The project still needs signed-in Sandbox end-to-end tests, webhook registration and verification, secure customer shipping-address handling, supplier fulfillment and tracking, final pricing, and published policies.
 
 Never put API keys or payment secrets in frontend code, GitHub commits or chat. Do not enable live payments or place real supplier orders as part of this development work.
