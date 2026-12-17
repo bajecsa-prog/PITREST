@@ -275,3 +275,141 @@ test("records partial refund notification without marking the order fully refund
   assert.ok(statements.some(item => item.values?.[2] === event.event_type));
   assert.equal(statements.at(-1).sql, "COMMIT");
 });
+
+
+test("reconciles a completed capture with strict order identity checks and preserves refunded states", async () => {
+  configureSandbox();
+  const event = {
+    id: "evt_capture_completed",
+    event_type: "PAYMENT.CAPTURE.COMPLETED",
+    resource: {
+      id: "CAPTURE98765",
+      status: "COMPLETED",
+      supplementary_data: { related_ids: { order_id: "5O190127TN364715T" } }
+    }
+  };
+  global.fetch = async (url) => {
+    const target = String(url);
+    if (target.endsWith("/v1/oauth2/token")) {
+      return { ok: true, json: async () => ({ access_token: "test-token", expires_in: 300 }) };
+    }
+    if (target.endsWith("/verify-webhook-signature")) {
+      return { ok: true, json: async () => ({ verification_status: "SUCCESS" }) };
+    }
+    if (target.endsWith("/v2/checkout/orders/5O190127TN364715T")) {
+      return {
+        ok: true,
+        json: async () => ({
+          id: "5O190127TN364715T",
+          status: "COMPLETED",
+          intent: "CAPTURE",
+          purchase_units: [{
+            reference_id: "petease-roller",
+            custom_id: "PETEASE-SANDBOX-ROLLER",
+            amount: { currency_code: "USD", value: "35.98" },
+            items: [{
+              sku: "CJMY200580801AZ",
+              quantity: "2",
+              unit_amount: { currency_code: "USD", value: "17.99" }
+            }],
+            payments: {
+              captures: [{
+                id: "CAPTURE98765",
+                status: "COMPLETED",
+                amount: { currency_code: "USD", value: "35.98" }
+              }]
+            }
+          }]
+        })
+      };
+    }
+    throw new Error("unexpected PayPal URL");
+  };
+  db.query = async (sql, values) => {
+    assert.match(sql, /WHERE paypal_order_id = \$1/);
+    assert.deepEqual(values, ["5O190127TN364715T"]);
+    return {
+      rows: [{
+        id: 21, sku: "CJMY200580801AZ", quantity: 2, currency: "USD",
+        amount: "35.98"
+      }]
+    };
+  };
+  const statements = [];
+  db.connect = async () => ({
+    async query(sql, values) { statements.push({ sql, values }); return { rows: [] }; },
+    release() {}
+  });
+
+  const res = responseRecorder();
+  await handler(request(event, validHeaders), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.ok, true);
+  assert.equal(res.body.verified, true);
+  assert.equal(res.body.sandbox, true);
+  const update = statements.find(item => item.sql.includes("UPDATE petease_sandbox_orders"));
+  assert.ok(update);
+  assert.match(update.sql, /payment_status IN \('created', 'approved', 'completed'\)/);
+  assert.doesNotMatch(update.sql, /payment_status <> 'completed'/);
+  assert.equal(statements.at(-1).sql, "COMMIT");
+});
+
+test("rejects a verified capture whose PayPal order reference does not match PetEase", async () => {
+  configureSandbox();
+  const event = {
+    id: "evt_capture_wrong_reference",
+    event_type: "PAYMENT.CAPTURE.COMPLETED",
+    resource: {
+      id: "CAPTURE98766",
+      status: "COMPLETED",
+      supplementary_data: { related_ids: { order_id: "5O190127TN364715T" } }
+    }
+  };
+  global.fetch = async (url) => {
+    const target = String(url);
+    if (target.endsWith("/v1/oauth2/token")) {
+      return { ok: true, json: async () => ({ access_token: "test-token", expires_in: 300 }) };
+    }
+    if (target.endsWith("/verify-webhook-signature")) {
+      return { ok: true, json: async () => ({ verification_status: "SUCCESS" }) };
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        status: "COMPLETED",
+        intent: "CAPTURE",
+        purchase_units: [{
+          reference_id: "another-product",
+          custom_id: "PETEASE-SANDBOX-ROLLER",
+          amount: { currency_code: "USD", value: "17.99" },
+          items: [{
+            sku: "CJMY200580801AZ",
+            quantity: "1",
+            unit_amount: { currency_code: "USD", value: "17.99" }
+          }],
+          payments: {
+            captures: [{
+              id: "CAPTURE98766",
+              status: "COMPLETED",
+              amount: { currency_code: "USD", value: "17.99" }
+            }]
+          }
+        }]
+      })
+    };
+  };
+  db.query = async () => ({
+    rows: [{
+      id: 22, sku: "CJMY200580801AZ", quantity: 1, currency: "USD",
+      amount: "17.99"
+    }]
+  });
+  let connected = false;
+  db.connect = async () => { connected = true; throw new Error("unexpected database write"); };
+
+  const res = responseRecorder();
+  await handler(request(event, validHeaders), res);
+  assert.equal(res.statusCode, 422);
+  assert.equal(res.body.error, "CAPTURE_ORDER_VALIDATION_FAILED");
+  assert.equal(connected, false);
+});
