@@ -45,7 +45,8 @@ The order tables enforce sandbox-only environment/provider values, the fixed SKU
 - The Neon schema and sandbox persistence handlers are implemented on the development branch.
 - The full-refund endpoint is Sandbox-only, administrator-authenticated, explicitly disabled unless separately opted in, and tested for authorization, origin rejection, amount checks, idempotency and pending/completed states.
 - The read-only Neon order-status endpoint returns an allowlisted summary and has authorization/privacy tests.
-- The webhook handler now verifies the original event payload with PayPal and can reconcile completed refund notifications, but still needs an actual Sandbox webhook subscription and signed-in end-to-end test.
+- The webhook handler verifies the original event payload with PayPal and reconciles completed refund notifications against PayPal's Sandbox refund record. It still needs an actual Sandbox webhook subscription and signed-in end-to-end test.
+- The latest webhook/refund reconciliation changes passed 40/40 backend tests (workflow run #80), as well as syntax checks and production-checkout-disabled guards. The newest code has not yet been deployed: Vercel's build-rate limit rejected the latest Preview builds. The last READY deployments predate the webhook enhancement.
 - Vercel team SSO protects Preview deployments. A signed-in, adult-supervised browser session is needed for PayPal buyer-approval/capture and refund testing.
 - Unit tests mock external PayPal and database calls; they are not live Sandbox end-to-end tests.
 - Shipping-address handling, tax/compliance, customer support, customer notifications and CJ order fulfillment are not implemented.
