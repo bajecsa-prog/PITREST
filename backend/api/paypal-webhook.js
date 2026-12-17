@@ -37,6 +37,135 @@ async function readRawBody(req) {
   return Buffer.concat(chunks).toString("utf8");
 }
 
+function buildVerificationBody(headers, rawBody, webhookId) {
+  // Preserve the exact event bytes inside webhook_event: PayPal warns that
+  // parsing and re-stringifying can invalidate postback signature verification.
+  return "{" + [
+    '"auth_algo":' + JSON.stringify(headers["paypal-auth-algo"]),
+    '"cert_url":' + JSON.stringify(headers["paypal-cert-url"]),
+    '"transmission_id":' + JSON.stringify(headers["paypal-transmission-id"]),
+    '"transmission_sig":' + JSON.stringify(headers["paypal-transmission-sig"]),
+    '"transmission_time":' + JSON.stringify(headers["paypal-transmission-time"]),
+    '"webhook_id":' + JSON.stringify(webhookId),
+    '"webhook_event":' + rawBody
+  ].join(",") + "}";
+}
+
+function captureIdFromRefundEvent(refund) {
+  const link = Array.isArray(refund?.links)
+    ? refund.links.find(item => item?.rel === "up" && typeof item.href === "string")
+    : null;
+  if (!link) return null;
+
+  try {
+    const url = new URL(link.href);
+    if (!["api.sandbox.paypal.com", "api-m.sandbox.paypal.com"].includes(url.hostname)) return null;
+    const match = url.pathname.match(/^\/v2\/payments\/captures\/([A-Z0-9]{10,40})$/i);
+    return match ? match[1] : null;
+  } catch {
+    return null;
+  }
+}
+
+async function recordRefundEvent(event, token) {
+  const refundId = event.resource?.id;
+  const captureId = captureIdFromRefundEvent(event.resource);
+  if (event.resource?.status !== "COMPLETED" ||
+      typeof refundId !== "string" || !/^[A-Z0-9-]{5,40}$/i.test(refundId) ||
+      !captureId) {
+    return { status: 400, body: { ok: false, error: "REFUND_EVENT_INVALID" } };
+  }
+
+  // Fetch the refund by its ID from the fixed Sandbox API host. Never fetch
+  // event-provided URLs; those are parsed only to extract the related capture ID.
+  const response = await fetch(
+    "https://api-m.sandbox.paypal.com/v2/payments/refunds/" + encodeURIComponent(refundId),
+    { headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(12000) }
+  );
+  const refund = await response.json().catch(() => null);
+  const confirmedCaptureId = Array.isArray(refund?.links)
+    ? captureIdFromRefundEvent({ links: refund.links })
+    : null;
+
+  if (!response.ok || refund?.id !== refundId || refund?.status !== "COMPLETED" ||
+      confirmedCaptureId !== captureId ||
+      Number(refund?.amount?.value) !== Number(event.resource?.amount?.value) ||
+      refund?.amount?.currency_code !== "USD" ||
+      event.resource?.amount?.currency_code !== "USD") {
+    return { status: 422, body: { ok: false, error: "REFUND_EVENT_VALIDATION_FAILED" } };
+  }
+
+  const stored = await db.query(
+    `SELECT id, sku, quantity, currency, amount, payment_status
+     FROM petease_sandbox_orders WHERE paypal_capture_id = $1`,
+    [captureId]
+  );
+  const order = stored.rows[0];
+  const quantity = Number(order?.quantity);
+  const expected = order ? Number((17.99 * quantity).toFixed(2)) : NaN;
+  const totalRefunded = Number(refund?.seller_payable_breakdown?.total_refunded_amount?.value);
+  const totalRefundedCurrency = refund?.seller_payable_breakdown?.total_refunded_amount?.currency_code;
+  if (!order || order.sku !== "CJMY200580801AZ" || order.currency !== "USD" ||
+      !Number.isInteger(quantity) || quantity < 1 || quantity > 10 ||
+      Number(order.amount) !== expected ||
+      totalRefundedCurrency !== "USD" || !Number.isFinite(totalRefunded) ||
+      totalRefunded < 0 || totalRefunded > expected) {
+    return { status: 422, body: { ok: false, error: "REFUND_ORDER_VALIDATION_FAILED" } };
+  }
+
+  const fullyRefunded = totalRefunded === expected;
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      `INSERT INTO petease_sandbox_order_events
+        (order_id, provider_event_id, event_type, summary)
+       VALUES ($1, $2, $3, $4::jsonb)
+       ON CONFLICT (provider_event_id) DO NOTHING`,
+      [
+        order.id,
+        event.id,
+        event.event_type,
+        JSON.stringify({
+          refundId,
+          captureId,
+          refundAmount: Number(refund.amount.value).toFixed(2),
+          totalRefunded: totalRefunded.toFixed(2),
+          currency: "USD",
+          status: "COMPLETED",
+          fullyRefunded,
+          verified: true
+        })
+      ]
+    );
+    if (fullyRefunded) {
+      await client.query(
+        `UPDATE petease_sandbox_orders
+         SET payment_status = 'refunded', updated_at = NOW()
+         WHERE id = $1 AND payment_status IN ('completed', 'refunded')`,
+        [order.id]
+      );
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      verified: true,
+      sandbox: true,
+      refunded: fullyRefunded,
+      partialRefund: !fullyRefunded
+    }
+  };
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") {
@@ -60,16 +189,14 @@ module.exports = async function handler(req, res) {
     }
 
     const headers = req.headers;
-    const verification = {
-      auth_algo: headers["paypal-auth-algo"],
-      cert_url: headers["paypal-cert-url"],
-      transmission_id: headers["paypal-transmission-id"],
-      transmission_sig: headers["paypal-transmission-sig"],
-      transmission_time: headers["paypal-transmission-time"],
-      webhook_id: process.env.PAYPAL_SANDBOX_WEBHOOK_ID,
-      webhook_event: event
-    };
-    if (Object.values(verification).some(value => !value)) {
+    const signatureHeaders = [
+      headers["paypal-auth-algo"],
+      headers["paypal-cert-url"],
+      headers["paypal-transmission-id"],
+      headers["paypal-transmission-sig"],
+      headers["paypal-transmission-time"]
+    ];
+    if (signatureHeaders.some(value => typeof value !== "string" || !value)) {
       return res.status(400).json({ ok: false, error: "WEBHOOK_HEADERS_MISSING" });
     }
 
@@ -82,7 +209,7 @@ module.exports = async function handler(req, res) {
           Authorization: "Bearer " + token,
           "Content-Type": "application/json"
         },
-        body: JSON.stringify(verification),
+        body: buildVerificationBody(headers, rawBody, process.env.PAYPAL_SANDBOX_WEBHOOK_ID),
         signal: AbortSignal.timeout(12000)
       }
     );
@@ -91,7 +218,12 @@ module.exports = async function handler(req, res) {
       return res.status(401).json({ ok: false, error: "WEBHOOK_SIGNATURE_INVALID" });
     }
 
-    // Only a verified, completed sandbox capture can update the order ledger.
+    if (event.event_type === "PAYMENT.CAPTURE.REFUNDED") {
+      const result = await recordRefundEvent(event, token);
+      return res.status(result.status).json(result.body);
+    }
+
+    // Only a verified, completed Sandbox capture can mark an order paid.
     if (event.event_type !== "PAYMENT.CAPTURE.COMPLETED") {
       return res.status(200).json({ ok: true, ignored: true });
     }
