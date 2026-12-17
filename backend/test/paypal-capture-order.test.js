@@ -156,7 +156,7 @@ test("validates the PayPal order and persists a completed sandbox capture", asyn
   assert.ok(calls.some(call => call.url.endsWith("/capture")));
   const update = statements.find(item => item.sql.includes("UPDATE petease_sandbox_orders"));
   assert.ok(update);
-  assert.match(update.sql, /payment_status IN \\('created', 'approved', 'completed'\\)/);
+  assert.match(update.sql, /payment_status IN \('created', 'approved', 'completed'\)/);
   assert.doesNotMatch(update.sql, /payment_status <> 'completed'/);
   assert.ok(statements.some(item => item.sql.includes("INSERT INTO petease_sandbox_order_events")));
   assert.ok(statements.some(item => item.sql === "COMMIT"));
