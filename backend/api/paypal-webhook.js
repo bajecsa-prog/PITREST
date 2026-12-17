@@ -251,10 +251,16 @@ module.exports = async function handler(req, res) {
     const saved = stored.rows[0];
     const expected = saved ? Number((17.99 * Number(saved.quantity)).toFixed(2)) : NaN;
     if (!orderResponse.ok || paypalOrder?.status !== "COMPLETED" ||
+        paypalOrder?.intent !== "CAPTURE" ||
         !saved || saved.sku !== "CJMY200580801AZ" || saved.currency !== "USD" ||
+        unit?.reference_id !== "petease-roller" ||
+        unit?.custom_id !== "PETEASE-SANDBOX-ROLLER" ||
         item?.sku !== saved.sku || !Number.isInteger(quantity) ||
-        quantity !== Number(saved.quantity) || amount !== expected ||
-        amount !== Number(saved.amount) || unit?.amount?.currency_code !== "USD" ||
+        quantity !== Number(saved.quantity) ||
+        Number(item?.unit_amount?.value) !== 17.99 ||
+        item?.unit_amount?.currency_code !== "USD" ||
+        amount !== expected || amount !== Number(saved.amount) ||
+        unit?.amount?.currency_code !== "USD" ||
         Number(capture?.amount?.value) !== expected ||
         capture?.amount?.currency_code !== "USD") {
       return res.status(422).json({ ok: false, error: "CAPTURE_ORDER_VALIDATION_FAILED" });
@@ -279,7 +285,7 @@ module.exports = async function handler(req, res) {
         `UPDATE petease_sandbox_orders
          SET payment_status = 'completed', paypal_capture_id = $2,
              captured_at = COALESCE(captured_at, NOW()), updated_at = NOW()
-         WHERE id = $1 AND payment_status <> 'completed'`,
+         WHERE id = $1 AND payment_status IN ('created', 'approved', 'completed')`,
         [saved.id, captureId]
       );
       await client.query("COMMIT");
