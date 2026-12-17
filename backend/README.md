@@ -6,7 +6,7 @@ Separate serverless API project for the PetEase storefront.
 
 - `GET /api/health` — basic service status only; it does not indicate checkout readiness.
 - `GET /api/cj-health` — authenticates with CJ using the server-side API key and returns a sanitized status.
-- `GET /api/cj-product` — read-only lookup of PetEase by CJ product ID; fetches variants, inventory data and an example US shipping quote. It never creates an order or returns access tokens.
+- `GET /api/cj-product` — read-only lookup of PetEase by CJ product ID; fetches variants, CJ warehouse inventory and an example US shipping quote for the approved storefront origins. The storefront displays the selected SKU's CJ US warehouse stock when available. It never creates an order or returns access tokens.
 - `GET /api/admin-order-status?orderId=...` — read-only Neon Sandbox order summary. Requires a strong `PETEASE_ADMIN_TOKEN`, rejects browser-origin requests, and returns only allowlisted order fields without addresses, contact details, capture IDs, or raw events.
 - `GET /api/cj-order-status?orderId=...` — protected, read-only CJ order lookup. Requires `Authorization: Bearer <PETEASE_ADMIN_TOKEN>`; returns only order status and tracking fields, not recipient details.
 - `GET /api/paypal-config` — exposes the sandbox client ID only when sandbox mode is explicitly enabled and the request comes from the dedicated Preview storefront origin.
@@ -40,8 +40,10 @@ The order tables enforce sandbox-only environment/provider values, the fixed SKU
 
 ## Current readiness and remaining work
 
-- Storefront and PayPal are Preview/Sandbox only.
-- CJ product and order-status integrations are read-only; they do not create supplier orders.
+- Storefront PayPal controls are Preview/Sandbox only. The public storefront never displays PayPal checkout.
+- The storefront reads CJ warehouse inventory for the exact selected SKU and labels unknown/unavailable status conservatively. Factory inventory is not counted as CJ warehouse stock.
+- CJ product, inventory, shipping-estimate and order-status integrations are read-only; they do not create supplier orders.
+- The Preview cart now exposes the PayPal Sandbox button only after the server confirms Sandbox configuration; cart quantities outside the tested 1–10 range are blocked. Successful Sandbox capture clears the cart. No live payment controls are exposed.
 - The Neon schema and sandbox persistence handlers are implemented on the development branch.
 - The full-refund endpoint is Sandbox-only, administrator-authenticated, explicitly disabled unless separately opted in, and tested for authorization, origin rejection, amount checks, idempotency and pending/completed states.
 - The read-only Neon order-status endpoint returns an allowlisted summary and has authorization/privacy tests.
@@ -50,7 +52,7 @@ The order tables enforce sandbox-only environment/provider values, the fixed SKU
 - Vercel SSO remains enabled on generated API Preview URLs. The storefront uses `https://petease-api.vercel.app`; before browser checkout or PayPal webhook tests, that project's public custom domain must be assigned to the current Sandbox Preview deployment. Do not disable SSO for generated Preview URLs.
 - The API project's Preview branch currently has `DATABASE_URL`, `PAYPAL_SANDBOX_CLIENT_ID`, `PAYPAL_SANDBOX_CLIENT_SECRET`, and `PAYPAL_SANDBOX_ENABLED` configured for `paypal-sandbox-checkout`. No Production variables are configured for this Sandbox integration. `PETEASE_ADMIN_TOKEN` and `PAYPAL_SANDBOX_WEBHOOK_ID` are still missing; keep refunds disabled until `PAYPAL_SANDBOX_REFUNDS_ENABLED` is deliberately configured by the responsible adult.
 - Unit tests mock external PayPal and database calls; they are not live Sandbox end-to-end tests.
-- Shipping-address handling, tax/compliance, customer support, customer notifications and CJ order fulfillment are not implemented.
+- Shipping-address collection, destination-specific shipping calculation at checkout, tax/compliance, customer support, customer notifications and CJ order fulfillment are not implemented.
 - No live payment, real customer order, or supplier order is accepted.
 
 ## Before accepting any real orders
