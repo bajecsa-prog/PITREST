@@ -58,6 +58,15 @@ module.exports = async function handler(req, res) {
     );
     const savedOrder = stored.rows[0];
     if (!savedOrder) return res.status(404).json({ ok: false, error: "SANDBOX_ORDER_NOT_FOUND" });
+    if (savedOrder.payment_status === "refunded") {
+      return res.status(409).json({
+        ok: false,
+        sandbox: true,
+        status: "REFUNDED",
+        error: "SANDBOX_ORDER_ALREADY_REFUNDED",
+        message: "This Sandbox order has already been refunded and cannot be captured again."
+      });
+    }
     if (savedOrder.payment_status === "completed") {
       return res.status(200).json({
         ok: true,
@@ -126,7 +135,7 @@ module.exports = async function handler(req, res) {
       const updated = await client.query(
         `UPDATE petease_sandbox_orders
          SET payment_status = 'completed', paypal_capture_id = $2, captured_at = NOW(), updated_at = NOW()
-         WHERE paypal_order_id = $1 AND payment_status <> 'completed'
+         WHERE paypal_order_id = $1 AND payment_status IN ('created', 'approved', 'completed')
          RETURNING id`,
         [orderId, captureId]
       );
