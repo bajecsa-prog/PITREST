@@ -53,7 +53,7 @@ jobs:
 
       - name: Smoke-test deployed Sandbox Preview configuration
         run: |
-          node <<'NODE'
+          node --input-type=module <<'NODE'
           const endpoint = "https://petease-api-git-paypal-sandbox-checkout-bajecsa-4544.vercel.app/api/paypal-config";
           const origin = "https://petease-preview-git-paypal-sandbox-checkout-bajecsa-4544.vercel.app";
           const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
