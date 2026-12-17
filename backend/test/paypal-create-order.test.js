@@ -15,7 +15,7 @@ function responseRecorder() {
   };
 }
 
-function request(body, origin = "https://bajecsa-prog.github.io", method = "POST") {
+function request(body, origin = "https://petease-preview-git-paypal-sandbox-checkout-bajecsa-4544.vercel.app", method = "POST") {
   return { method, headers: { origin }, body };
 }
 
@@ -46,12 +46,14 @@ test("rejects non-POST methods", async () => {
   assert.equal(res.statusCode, 405);
 });
 
-test("rejects unapproved origins before calling PayPal", async () => {
+test("rejects the public storefront and other unapproved origins before calling PayPal", async () => {
   let called = false;
   global.fetch = async () => { called = true; throw new Error("unexpected"); };
-  const res = responseRecorder();
-  await handler(request({ quantity: 1 }, "https://evil.example"), res);
-  assert.equal(res.statusCode, 403);
+  for (const origin of ["https://bajecsa-prog.github.io", "https://evil.example"]) {
+    const res = responseRecorder();
+    await handler(request({ quantity: 1 }, origin), res);
+    assert.equal(res.statusCode, 403);
+  }
   assert.equal(called, false);
 });
 
