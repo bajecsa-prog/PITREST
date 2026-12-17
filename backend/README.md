@@ -8,7 +8,7 @@ Separate serverless API project for the PetEase storefront.
 - `GET /api/cj-health` — authenticates with CJ using the server-side API key and returns a sanitized status.
 - `GET /api/cj-product` — read-only lookup of PetEase by CJ product ID; fetches variants, inventory data and an example US shipping quote. It never creates an order or returns access tokens.
 - `GET /api/cj-order-status?orderId=...` — protected, read-only CJ order lookup. Requires `Authorization: Bearer <PETEASE_ADMIN_TOKEN>`; returns only order status and tracking fields, not recipient details. Fails closed until the admin token and CJ API key are configured.
-- `GET /api/paypal-config` — exposes the sandbox client ID only when sandbox mode is explicitly enabled.
+- `GET /api/paypal-config` — exposes the sandbox client ID only when sandbox mode is explicitly enabled and the request comes from the dedicated Preview storefront origin.
 - `POST /api/paypal-create-order` — creates a PayPal Sandbox order and records it in Neon before returning the order ID.
 - `POST /api/paypal-capture-order` — validates and captures a Sandbox order, then records its capture status in Neon.
 - `POST /api/paypal-webhook` — verifies PayPal Sandbox webhook signatures through PayPal's verification API, validates completed captures against the stored order and fixed SKU/price, and records verified events idempotently.
@@ -20,7 +20,7 @@ Separate serverless API project for the PetEase storefront.
 - Isolated branch: `petease-sandbox`.
 - Database: `neondb`.
 - Tables: `petease_sandbox_orders` and `petease_sandbox_order_events`.
-- Vercel `DATABASE_URL` is stored as a Secret, scoped only to the Preview environment and the `paypal-sandbox-checkout` Git branch.
+- Vercel `DATABASE_URL` and PayPal Sandbox variables are Secrets, scoped only to Preview deployments for the `paypal-sandbox-checkout` Git branch.
 - `PAYPAL_SANDBOX_WEBHOOK_ID` must be configured as a Preview-only Secret for the same Git branch after registering the sandbox webhook URL. The handler fails closed until it is present.
 - `PETEASE_ADMIN_TOKEN` must be configured as a strong Preview-only Secret before using the protected CJ order-status endpoint.
 - The connection string is never stored in GitHub or frontend code.
@@ -42,15 +42,18 @@ The order tables enforce sandbox-only environment/provider values, the fixed SKU
 - The protected CJ order-status endpoint exposes only tracking/status data and requires an admin bearer token.
 - The Neon schema and sandbox persistence handlers are implemented on the development branch.
 - GitHub Actions syntax/dependency checks have passed on the last checked commit.
-- A fresh Vercel deployment and end-to-end browser/PayPal Sandbox test are still pending because the Vercel deployment quota was reached.
-- The PayPal Sandbox webhook handler is implemented but not deployed or end-to-end tested; it requires `PAYPAL_SANDBOX_WEBHOOK_ID`.
+- The API and storefront Preview deployments are READY for commit `f859429fcd5ac7f704ee2a5c76b2a718c8cc87d4`.
+- The PayPal Sandbox webhook handler is deployed as code but is not configured or end-to-end tested; it requires `PAYPAL_SANDBOX_WEBHOOK_ID`.
+- Vercel team SSO protects the Preview API. The unauthenticated GitHub runner cannot reach its JSON endpoints; a signed-in, adult-supervised browser test is still required.
+- The automated suite passes 23/23 unit tests. These tests mock external payment and database calls; they are not a buyer-approval/capture test.
 - Refund handling, shipping-address collection, tax/compliance, customer support and CJ order fulfillment are not implemented.
 - No live payment or customer order is accepted.
 
 ## Before accepting any real orders
 
-1. Complete and verify the sandbox deployment and buyer-approval/capture tests.
-2. Implement verified PayPal webhooks, durable reconciliation, refunds and robust idempotency.
+1. Use an authorized, signed-in Preview browser session to complete and verify a PayPal Sandbox buyer-approval/capture test.
+2. Register the PayPal Sandbox webhook and configure its ID as a Preview-only Secret, then verify signature validation and reconciliation end to end.
+3. Add refund handling and continue testing durable reconciliation and idempotency.
 3. Confirm exact product specifications, variant, current CJ warehouse inventory and destination-specific shipping.
 4. Implement secure CJ order submission and supplier status/tracking updates, with duplicate-order protection and adult review.
 5. Confirm commercial-use permission for supplier images and videos.
