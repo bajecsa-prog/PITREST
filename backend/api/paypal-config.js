@@ -1,10 +1,11 @@
 module.exports = function handler(req, res) {
   const origin = req.headers.origin;
-  const allowedOrigins = ["https://bajecsa-prog.github.io", "https://petease-preview-git-paypal-sandbox-checkout-bajecsa-4544.vercel.app"];
-  if (allowedOrigins.includes(origin)) {
-    res.setHeader("Access-Control-Allow-Origin", origin);
-    res.setHeader("Vary", "Origin");
+  const allowedOrigins = ["https://petease-preview-git-paypal-sandbox-checkout-bajecsa-4544.vercel.app"];
+  if (!allowedOrigins.includes(origin)) {
+    return res.status(403).json({ ok: false, error: "Origin not allowed" });
   }
+  res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader("Vary", "Origin");
   res.setHeader("Cache-Control", "no-store");
   if (req.method === "OPTIONS") {
     res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
