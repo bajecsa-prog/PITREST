@@ -32,8 +32,8 @@ This is a storefront and Sandbox development project, not a live store.
 - PayPal Sandbox create/capture handlers persist order records in Neon on the development branch.
 - The webhook endpoint verifies PayPal signatures using the original event JSON, validates completed captures, and reconciles completed refund notifications against PayPal Sandbox.
 - An administrator-only Neon order-status endpoint and full-refund endpoint are implemented. Both reject browser-origin requests and require a strong admin token. The refund route also requires the separate `PAYPAL_SANDBOX_REFUNDS_ENABLED=true` flag.
-- The latest completed CI run before the refund-webhook enhancement passed 37/37 backend tests, API/storefront syntax checks, and production-checkout-disabled guards. The latest webhook changes are undergoing CI verification.
-- API and storefront Preview deployments were READY for the prior commit; the latest webhook enhancement needs its own deployment before end-to-end testing.
+- Latest completed GitHub Actions run #80 passed **40/40 backend tests**, API/storefront syntax checks, and production-checkout-disabled guards.
+- The last READY API and storefront Preview deployments are for commit `e68e175`. The newer webhook/refund-reconciliation code has not deployed because Vercel is returning a build-rate-limit error. Do not treat the earlier Preview as containing the new webhook code.
 - The admin endpoints are not linked from the storefront. The admin token and refund opt-in are not configured in Vercel, so those operations remain locked.
 - A real signed-in, adult-supervised PayPal Sandbox buyer-approval/capture/refund test remains pending. The webhook ID is not configured.
 - CJ supplier order submission/fulfillment is not implemented. Production checkout remains disabled.
