@@ -2,9 +2,11 @@
   'use strict';
 
   const PRICE = 17.99;
-  const API_BASE = 'https://petease-api.vercel.app';
   const SANDBOX_PREVIEW_ORIGIN = 'https://petease-preview-git-paypal-sandbox-checkout-bajecsa-4544.vercel.app';
   const isSandboxPreview = window.location.origin === SANDBOX_PREVIEW_ORIGIN;
+  const API_BASE = isSandboxPreview
+    ? 'https://petease-api-git-paypal-sandbox-checkout-bajecsa-4544.vercel.app'
+    : 'https://petease-api.vercel.app';
   const KEY = 'petease-cart-v1';
   const MAX_CART = 99;
   let qty = 1;
@@ -151,7 +153,7 @@
     const buttonHost = $('paypalSandboxButton');
     if (!mount || !status || !buttonHost) return;
     try {
-      const configResponse = await fetch('https://petease-api.vercel.app/api/paypal-config', {
+      const configResponse = await fetch('${API_BASE}/api/paypal-config', {
         cache: 'no-store', mode: 'cors'
       });
       const config = await configResponse.json();
@@ -192,7 +194,7 @@
           checkoutInProgress = true;
           render();
           status.textContent = 'Completing sandbox test…';
-          const response = await fetch('https://petease-api.vercel.app/api/paypal-capture-order', {
+          const response = await fetch('${API_BASE}/api/paypal-capture-order', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ orderId: data.orderId }),
@@ -224,7 +226,7 @@
         checkoutInProgress = true;
         render();
         status.textContent = 'Opening PayPal sandbox…';
-        const createOrder = fetch('https://petease-api.vercel.app/api/paypal-create-order', {
+        const createOrder = fetch('${API_BASE}/api/paypal-create-order', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ quantity: cart }),
