@@ -10,10 +10,10 @@ module.exports = Object.freeze({
     costUsd: 1.39, weightG: 170, lengthMm: 220, widthMm: 210, heightMm: 60,
     factoryStockCN: 13125, usStock: 0
   }),
-  // Owner-supplied quotes China -> US (1 unit). Names must match CJ freightCalculate output.
+  // Live CJ freightCalculate output, China -> US (1 unit), confirmed by the owner 2026-12-19.
+  // LuWei was not returned by CJ, so it is not required or allowed. Estimates are in days.
   shippingQuotes: Object.freeze([
-    { logisticName: "CJPacket Ordinary", priceUsd: 7.27 },
-    { logisticName: "LuWei", priceUsd: 6.96 },
-    { logisticName: "YunExpress", priceUsd: 7.77 }
+    { logisticName: "CJPacket Ordinary", priceUsd: 7.27, days: "4-9" },
+    { logisticName: "YunExpress Ordinary", priceUsd: 7.77, days: "4-7" }
   ])
 });

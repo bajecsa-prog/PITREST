@@ -23,6 +23,7 @@ test("cj-product returns a verification block for the mapped product (mocked CJ,
   await handler({ method: "GET", headers: {} }, res);
   assert.equal(res.code, 200);
   assert.equal(res.body.verification.ok, true);
+  assert.deepEqual(res.body.verification.checks.filter(c => c.name.startsWith("shipping:")).map(c => c.name), ["shipping:CJPacket Ordinary", "shipping:YunExpress Ordinary"]);
   assert.equal(res.body.checkout, "disabled");
   assert.equal(calls.some(c => c.startsWith("POST") && /createOrder/.test(c)), false);
 });
