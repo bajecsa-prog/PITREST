@@ -29,7 +29,7 @@
   const cartBody = $('cartBody');
   const cartOpen = $('cartOpen');
   let pageScrollY = 0;
-  const money = count => '
+  const money = count => '$' + (count * PRICE).toFixed(2);
 
   function render() {
     $('cartCount').textContent = String(cart);
