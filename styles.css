@@ -154,3 +154,12 @@
 .footer-inner>div.policy-links,.footer-inner>div.footer-links{flex-wrap:wrap}
 .footer-links{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;font-weight:700}
 @media(max-width:760px){.policy{padding-top:30px;padding-bottom:48px}.footer-inner>div{flex-wrap:wrap;gap:12px 18px}.button,.cart-open,.menu{min-height:44px}.menu{min-width:44px}}
+
+
+/* Mobile cart drawer: contain touch scrolling and prevent page rubber-band behind it. */
+html.cart-is-open,
+body.cart-is-open{overflow:hidden;overscroll-behavior:none}
+.cart-panel{bottom:0;max-height:100dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.cart-body{min-height:0;overscroll-behavior:contain}
+.shade{overscroll-behavior:none;touch-action:pan-x pan-y}
+@supports not (height:100dvh){.cart-panel{height:100vh}}
