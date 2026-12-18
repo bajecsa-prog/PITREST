@@ -16,10 +16,10 @@ function fromPayPalShipping(unit) {
   if (!shipping || !addr) return { ok: false, errors: ["address_missing"], address: null };
 
   const address = {
-    fullName: clean(shipping.name && shipping.name.full_name, 100),
+    fullName: clean(shipping.name && shipping.name.full_name, 50),
     line1: clean(addr.address_line_1, 100),
     line2: clean(addr.address_line_2, 100),
-    city: clean(addr.admin_area_2, 60),
+    city: clean(addr.admin_area_2, 50),
     state: clean(addr.admin_area_1, 40).toUpperCase(),
     postalCode: clean(addr.postal_code, 12).toUpperCase(),
     countryCode: clean(addr.country_code, 2).toUpperCase()

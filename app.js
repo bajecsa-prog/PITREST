@@ -14,6 +14,13 @@
   let sandboxReady = false;
   let sandboxPayButton = null;
   let checkoutInProgress = false;
+  const CHECKOUT_ERRORS = {
+    SHIPPING_ADDRESS_INVALID: 'Your PayPal shipping address is missing or not supported. We currently ship to US addresses only. Please update it in PayPal and try again. You were not charged.',
+    PAYPAL_ORDER_VALIDATION_FAILED: 'We could not verify this order. You were not charged.',
+    SANDBOX_ORDER_NOT_FOUND: 'Order not found. Please start again.',
+    SANDBOX_ORDER_ALREADY_REFUNDED: 'This test order was already refunded.'
+  };
+  const friendlyError = (error, fallback) => CHECKOUT_ERRORS[error?.message] || error?.message || fallback;
 
   try {
     const saved = Number.parseInt(localStorage.getItem(KEY) || '0', 10);
@@ -224,7 +231,11 @@
             mode: 'cors'
           });
           const result = await response.json();
-          if (!response.ok || !result.ok) throw new Error(result.error || 'Sandbox capture failed');
+          if (!response.ok || !result.ok) {
+            checkoutInProgress = false;
+            render();
+            throw new Error(result.error || 'Sandbox capture failed');
+          }
           status.textContent = 'Sandbox test completed. No real money was collected.';
           cart = 0;
           checkoutInProgress = false;
@@ -238,7 +249,7 @@
         onError: error => {
           checkoutInProgress = false;
           render();
-          status.textContent = 'PayPal sandbox error: ' + (error?.message || 'Please try again.');
+          status.textContent = 'PayPal sandbox error: ' + friendlyError(error, 'Please try again.');
         }
       });
       paypalButton.addEventListener('click', async () => {
@@ -264,7 +275,7 @@
         } catch (error) {
           checkoutInProgress = false;
           render();
-          status.textContent = 'PayPal sandbox error: ' + (error?.message || 'Please try again.');
+          status.textContent = 'PayPal sandbox error: ' + friendlyError(error, 'Please try again.');
         }
       });
     } catch (_) {
