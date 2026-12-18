@@ -101,6 +101,10 @@ test("validates the PayPal order and persists a completed sandbox capture", asyn
             reference_id: "petease-roller",
             custom_id: "PETEASE-SANDBOX-ROLLER",
             amount: { currency_code: "USD", value: "35.98" },
+            shipping: {
+              name: { full_name: "Test Buyer" },
+              address: { address_line_1: "1 Main St", admin_area_2: "Austin", admin_area_1: "TX", postal_code: "78701", country_code: "US" }
+            },
             items: [{
               sku: "CJMY200580801AZ",
               quantity: "2",
@@ -218,4 +222,26 @@ test("refuses to recapture an already-refunded Sandbox order", async () => {
   assert.equal(res.body.status, "REFUNDED");
   assert.equal(res.body.error, "SANDBOX_ORDER_ALREADY_REFUNDED");
   assert.equal(paypalCalled, false);
+});
+
+test("refuses to capture an approved order without a valid shipping address", async () => {
+  configureSandbox();
+  const calls = [];
+  db.query = async () => ({ rows: [{ id: 9, sku: "CJMY200580801AZ", quantity: 1, currency: "USD", amount: "17.99", payment_status: "created", paypal_capture_id: null }] });
+  global.fetch = async (url) => {
+    const target = String(url);
+    calls.push(target);
+    if (target.endsWith("/v1/oauth2/token")) return { ok: true, json: async () => ({ access_token: "t", expires_in: 300 }) };
+    return { ok: true, json: async () => ({
+      id: "5O190127TN364715T", status: "APPROVED", intent: "CAPTURE",
+      purchase_units: [{ reference_id: "petease-roller", custom_id: "PETEASE-SANDBOX-ROLLER",
+        amount: { currency_code: "USD", value: "17.99" },
+        items: [{ sku: "CJMY200580801AZ", quantity: "1", unit_amount: { currency_code: "USD", value: "17.99" } }] }]
+    }) };
+  };
+  const res = responseRecorder();
+  await handler(request({ orderId: "5O190127TN364715T" }), res);
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.error, "SHIPPING_ADDRESS_INVALID");
+  assert.equal(calls.some(c => c.endsWith("/capture")), false);
 });

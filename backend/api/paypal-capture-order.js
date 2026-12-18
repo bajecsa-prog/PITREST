@@ -1,4 +1,5 @@
 const db = require("../lib/db");
+const { fromPayPalShipping } = require("../lib/shipping-address");
 let cachedToken = null;
 let tokenExpiresAt = 0;
 
@@ -107,6 +108,11 @@ module.exports = async function handler(req, res) {
       return res.status(400).json({ ok: false, error: "PAYPAL_ORDER_VALIDATION_FAILED" });
     }
 
+    const shipping = fromPayPalShipping(unit);
+    if (order.status === "APPROVED" && !shipping.ok) {
+      return res.status(400).json({ ok: false, error: "SHIPPING_ADDRESS_INVALID", reasons: shipping.errors });
+    }
+
     let capture = order;
     if (order.status === "APPROVED") {
       const captureResponse = await fetch(base + "/v2/checkout/orders/" + encodeURIComponent(orderId) + "/capture", {
@@ -140,6 +146,16 @@ module.exports = async function handler(req, res) {
         [orderId, captureId]
       );
       const orderRowId = updated.rows[0]?.id || savedOrder.id;
+      if (shipping.ok) {
+        const a = shipping.address;
+        await client.query(
+          `INSERT INTO petease_sandbox_order_addresses
+            (order_id, full_name, line1, line2, city, state, postal_code, country_code)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           ON CONFLICT (order_id) DO NOTHING`,
+          [orderRowId, a.fullName, a.line1, a.line2 || null, a.city, a.state, a.postalCode, a.countryCode]
+        );
+      }
       await client.query(
         `INSERT INTO petease_sandbox_order_events (order_id, provider_event_id, event_type, summary)
          VALUES ($1, $2, 'sandbox.payment.completed', $3::jsonb)
@@ -148,7 +164,8 @@ module.exports = async function handler(req, res) {
           status: "COMPLETED",
           currency: "USD",
           amount: expectedAmount.toFixed(2),
-          captureId
+          captureId,
+          addressStored: shipping.ok
         })]
       );
       await client.query("COMMIT");

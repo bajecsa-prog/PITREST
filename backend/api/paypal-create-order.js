@@ -65,6 +65,9 @@ module.exports = async function handler(req, res) {
       },
       body: JSON.stringify({
         intent: "CAPTURE",
+        payment_source: {
+          paypal: { experience_context: { shipping_preference: "GET_FROM_FILE", user_action: "PAY_NOW" } }
+        },
         purchase_units: [{
           reference_id: "petease-roller",
           custom_id: "PETEASE-SANDBOX-ROLLER",

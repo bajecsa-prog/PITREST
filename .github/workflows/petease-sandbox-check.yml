@@ -35,6 +35,8 @@ jobs:
       - name: Check sandbox API syntax
         run: |
           node --check backend/lib/db.js
+          node --check backend/lib/shipping-address.js
+          node --check backend/lib/cj-fulfillment.js
           node --check backend/api/health.js
           node --check backend/api/admin-order-status.js
           node --check backend/api/paypal-config.js

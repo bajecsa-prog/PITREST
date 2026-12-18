@@ -48,4 +48,17 @@ CREATE TABLE IF NOT EXISTS petease_sandbox_order_events (
 CREATE INDEX IF NOT EXISTS petease_sandbox_order_events_order_idx
   ON petease_sandbox_order_events (order_id, created_at);
 
+-- Shipping address for fulfillment only. Sandbox/test data; keep out of logs and events.
+CREATE TABLE IF NOT EXISTS petease_sandbox_order_addresses (
+  order_id BIGINT PRIMARY KEY REFERENCES petease_sandbox_orders(id) ON DELETE CASCADE,
+  full_name TEXT NOT NULL,
+  line1 TEXT NOT NULL,
+  line2 TEXT,
+  city TEXT NOT NULL,
+  state TEXT NOT NULL,
+  postal_code TEXT NOT NULL,
+  country_code CHAR(2) NOT NULL CHECK (country_code = 'US'),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 COMMIT;
