@@ -1,4 +1,6 @@
 const db = require("../lib/db");
+const { fromPayPalShipping } = require("../lib/shipping-address");
+const { storeOrderAddress } = require("../lib/order-address");
 
 let cachedToken = null;
 let tokenExpiresAt = 0;
@@ -27,6 +29,13 @@ async function getAccessToken() {
 }
 
 async function readRawBody(req) {
+  // If the platform already consumed the stream, exact bytes are gone and the
+  // signature cannot be verified. Use a raw Buffer/string body if provided, else fail closed.
+  if (req.readableEnded === true) {
+    if (Buffer.isBuffer(req.body)) return req.body.toString("utf8");
+    if (typeof req.body === "string") return req.body;
+    throw new Error("WEBHOOK_RAW_BODY_UNAVAILABLE");
+  }
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
@@ -266,6 +275,7 @@ module.exports = async function handler(req, res) {
       return res.status(422).json({ ok: false, error: "CAPTURE_ORDER_VALIDATION_FAILED" });
     }
 
+    const shipping = fromPayPalShipping(unit);
     const client = await db.connect();
     try {
       await client.query("BEGIN");
@@ -278,9 +288,11 @@ module.exports = async function handler(req, res) {
           orderId,
           amount: expected.toFixed(2),
           currency: "USD",
-          verified: true
+          verified: true,
+          addressStored: shipping.ok
         })]
       );
+      if (shipping.ok) await storeOrderAddress(client, saved.id, shipping.address);
       await client.query(
         `UPDATE petease_sandbox_orders
          SET payment_status = 'completed', paypal_capture_id = $2,
@@ -300,6 +312,7 @@ module.exports = async function handler(req, res) {
   } catch (error) {
     const code = error?.message === "DATABASE_URL_NOT_CONFIGURED" ? error.message :
       error?.message === "WEBHOOK_BODY_TOO_LARGE" ? error.message :
+      error?.message === "WEBHOOK_RAW_BODY_UNAVAILABLE" ? error.message :
       "SANDBOX_WEBHOOK_PROCESSING_FAILED";
     return res.status(503).json({ ok: false, error: code });
   }

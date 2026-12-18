@@ -38,6 +38,7 @@ jobs:
           node --check backend/lib/shipping-address.js
           node --check backend/lib/cj-fulfillment.js
           node --check backend/lib/notifications.js
+          node --check backend/lib/order-address.js
           node --check backend/api/health.js
           node --check backend/api/admin-order-status.js
           node --check backend/api/paypal-config.js
