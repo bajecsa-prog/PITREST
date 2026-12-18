@@ -1,3 +1,6 @@
+const product = require("../lib/product");
+const { verifyProduct } = require("../lib/product-verify");
+
 module.exports = async function handler(req, res) {
   const allowedOrigins = new Set([
     "https://bajecsa-prog.github.io",
@@ -25,8 +28,8 @@ module.exports = async function handler(req, res) {
   const apiKey = process.env.CJ_API_KEY;
   if (!apiKey) return res.status(503).json({ ok: false, code: "CJ_API_KEY_MISSING" });
 
-  const productId = "1777181071063396352";
-  const suppliedSku = "CJMY200580801AZ";
+  const productId = product.cjProductId;
+  const suppliedSku = product.sku;
   const countryCode = "US";
   const base = "https://developers.cjdropshipping.com/api2.0/v1";
 
@@ -126,6 +129,8 @@ module.exports = async function handler(req, res) {
         variantName: variant.variantNameEn || null,
         variantKey: variant.variantKey || null,
         variantId: variant.vid || null,
+        weightG: Number.isFinite(Number(variant.variantWeight)) ? Number(variant.variantWeight) : null,
+        dimensionsMm: [variant.variantLength, variant.variantWidth, variant.variantHeight].map(Number),
         priceUsd: Number.isFinite(Number(variant.variantSellPrice)) ? Number(variant.variantSellPrice) : null,
         inventoryByCountry: (stock || []).map((item) => ({
           countryCode: item.countryCode || null,
@@ -202,6 +207,11 @@ module.exports = async function handler(req, res) {
       countryCode,
       inventoryChecked: inventoryAvailable,
       shippingCheck,
+      verification: verifyProduct({
+        rawVariant: selectedVariant,
+        safeVariant: safeVariants.find(v => v.variantSku === suppliedSku),
+        shippingCheck
+      }),
       product: {
         productId: product.pid,
         productSku: product.productSku || null,
