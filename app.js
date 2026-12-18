@@ -153,7 +153,7 @@
     const buttonHost = $('paypalSandboxButton');
     if (!mount || !status || !buttonHost) return;
     try {
-      const configResponse = await fetch('${API_BASE}/api/paypal-config', {
+      const configResponse = await fetch(API_BASE + '/api/paypal-config', {
         cache: 'no-store', mode: 'cors'
       });
       const config = await configResponse.json();
@@ -194,7 +194,7 @@
           checkoutInProgress = true;
           render();
           status.textContent = 'Completing sandbox test…';
-          const response = await fetch('${API_BASE}/api/paypal-capture-order', {
+          const response = await fetch(API_BASE + '/api/paypal-capture-order', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ orderId: data.orderId }),
@@ -226,7 +226,7 @@
         checkoutInProgress = true;
         render();
         status.textContent = 'Opening PayPal sandbox…';
-        const createOrder = fetch('${API_BASE}/api/paypal-create-order', {
+        const createOrder = fetch(API_BASE + '/api/paypal-create-order', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ quantity: cart }),
@@ -301,7 +301,7 @@
   if (apiStatus) {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 10000);
-    fetch('https://petease-api.vercel.app/api/health', {
+    fetch(API_BASE + '/api/health', {
       method: 'GET', cache: 'no-store', mode: 'cors', signal: controller.signal
     })
       .then(response => {
