@@ -36,4 +36,9 @@ function fromPayPalShipping(unit) {
   return errors.length ? { ok: false, errors, address: null } : { ok: true, errors: [], address };
 }
 
-module.exports = { fromPayPalShipping, SUPPORTED_COUNTRIES };
+function cleanEmail(value) {
+  const e = clean(value, 254).toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : null;
+}
+
+module.exports = { fromPayPalShipping, cleanEmail, SUPPORTED_COUNTRIES };

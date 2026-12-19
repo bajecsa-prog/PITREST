@@ -41,6 +41,9 @@ jobs:
           node --check backend/lib/order-address.js
           node --check backend/lib/product.js
           node --check backend/lib/product-verify.js
+          node --check backend/lib/cj-client.js
+          node --check backend/lib/cj-submit.js
+          node --check backend/api/admin-cj-submit.js
           node --check backend/api/health.js
           node --check backend/api/admin-order-status.js
           node --check backend/api/paypal-config.js

@@ -1,5 +1,5 @@
 const db = require("../lib/db");
-const { fromPayPalShipping } = require("../lib/shipping-address");
+const { fromPayPalShipping, cleanEmail } = require("../lib/shipping-address");
 const { storeOrderAddress } = require("../lib/order-address");
 let cachedToken = null;
 let tokenExpiresAt = 0;
@@ -147,7 +147,7 @@ module.exports = async function handler(req, res) {
         [orderId, captureId]
       );
       const orderRowId = updated.rows[0]?.id || savedOrder.id;
-      if (shipping.ok) await storeOrderAddress(client, orderRowId, shipping.address);
+      if (shipping.ok) await storeOrderAddress(client, orderRowId, shipping.address, cleanEmail(order?.payer?.email_address));
       await client.query(
         `INSERT INTO petease_sandbox_order_events (order_id, provider_event_id, event_type, summary)
          VALUES ($1, $2, 'sandbox.payment.completed', $3::jsonb)

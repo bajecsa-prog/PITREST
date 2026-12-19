@@ -39,7 +39,7 @@ function setup({ address = true } = {}) {
       st.events.push({ order_id: p[0], provider_event_id: p[1], summary: sql.includes("'sandbox.order.created'") ? p[2] : p[3] || p[2] }); return { rows: [] };
     }
     if (/INSERT INTO petease_sandbox_order_addresses/.test(sql)) {
-      if (!st.addresses.some(a => a.order_id === p[0])) st.addresses.push({ order_id: p[0], city: p[4], state: p[5] });
+      if (!st.addresses.some(a => a.order_id === p[0])) st.addresses.push({ order_id: p[0], city: p[4], state: p[5], email: p[8] });
       return { rows: [] };
     }
     throw new Error("unexpected SQL: " + sql.slice(0, 60));
@@ -52,7 +52,7 @@ function setup({ address = true } = {}) {
     if (u.endsWith("/verify-webhook-signature")) return json({ verification_status: "SUCCESS" });
     if (u.endsWith("/v2/checkout/orders") && o.method === "POST") {
       st.createBody = JSON.parse(o.body);
-      st.paypalOrder = { id: OID, intent: "CAPTURE", status: "APPROVED", purchase_units: [{ ...st.createBody.purchase_units[0],
+      st.paypalOrder = { id: OID, intent: "CAPTURE", status: "APPROVED", payer: { email_address: "Buyer@Example.com" }, purchase_units: [{ ...st.createBody.purchase_units[0],
         ...(address ? { shipping: { name: { full_name: "Test Buyer" }, address: { address_line_1: "1 Main St", admin_area_2: "Austin", admin_area_1: "TX", postal_code: "78701", country_code: "US" } } } : {}) }] };
       return json({ id: OID });
     }
@@ -89,6 +89,7 @@ test("full flow: create -> capture -> duplicate capture -> webhook", async () =>
   assert.equal(r.statusCode, 200); assert.equal(r.body.captureId, CAP);
   assert.equal(st.orders[0].payment_status, "completed");
   assert.equal(st.addresses.length, 1);
+  assert.equal(st.addresses[0].email, "buyer@example.com");
   r = await post(capture, { orderId: OID });
   assert.equal(r.statusCode, 200); assert.equal(st.captureCalls, 1);
   const w = res(); await webhook(hook(), w);
@@ -122,4 +123,21 @@ test("webhook fails closed when the platform already consumed the body", async (
   const req = hook(); Object.defineProperty(req, "readableEnded", { value: true }); req.body = { parsed: true };
   const w = res(); await webhook(req, w);
   assert.equal(w.statusCode, 503); assert.equal(w.body.error, "WEBHOOK_RAW_BODY_UNAVAILABLE");
+});
+
+test("a CJ failure never turns a verified payment webhook into an error", async () => {
+  const st = setup();
+  await post(create, { quantity: 1 });
+  st.captured = true;
+  const saved2 = { en: process.env.CJ_ORDER_SUBMISSION_ENABLED, key: process.env.CJ_API_KEY };
+  process.env.CJ_ORDER_SUBMISSION_ENABLED = "true"; process.env.CJ_API_KEY = "test-key";
+  try {
+    const w = res(); await webhook(hook(), w);
+    assert.equal(w.statusCode, 200); assert.equal(w.body.verified, true);
+    assert.equal(st.orders[0].payment_status, "completed");
+    assert.equal(w.body.cj, "error");
+  } finally {
+    saved2.en === undefined ? delete process.env.CJ_ORDER_SUBMISSION_ENABLED : process.env.CJ_ORDER_SUBMISSION_ENABLED = saved2.en;
+    saved2.key === undefined ? delete process.env.CJ_API_KEY : process.env.CJ_API_KEY = saved2.key;
+  }
 });

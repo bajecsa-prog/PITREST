@@ -1,5 +1,6 @@
 const db = require("../lib/db");
-const { fromPayPalShipping } = require("../lib/shipping-address");
+const { fromPayPalShipping, cleanEmail } = require("../lib/shipping-address");
+const cjSubmit = require("../lib/cj-submit");
 const { storeOrderAddress } = require("../lib/order-address");
 
 let cachedToken = null;
@@ -292,7 +293,7 @@ module.exports = async function handler(req, res) {
           addressStored: shipping.ok
         })]
       );
-      if (shipping.ok) await storeOrderAddress(client, saved.id, shipping.address);
+      if (shipping.ok) await storeOrderAddress(client, saved.id, shipping.address, cleanEmail(paypalOrder?.payer?.email_address));
       await client.query(
         `UPDATE petease_sandbox_orders
          SET payment_status = 'completed', paypal_capture_id = $2,
@@ -308,7 +309,12 @@ module.exports = async function handler(req, res) {
       client.release();
     }
 
-    return res.status(200).json({ ok: true, verified: true, sandbox: true });
+    // Best effort: payment is already recorded. A failed CJ submission is stored for retry and
+    // never turns a verified payment event into an error. Does nothing unless explicitly enabled.
+    let cj = null;
+    try { cj = await cjSubmit.maybeSubmit(orderId); } catch { cj = { status: "error" }; }
+    return res.status(200).json({ ok: true, verified: true, sandbox: true,
+      ...(cj && cj.status !== "disabled" ? { cj: cj.status } : {}) });
   } catch (error) {
     const code = error?.message === "DATABASE_URL_NOT_CONFIGURED" ? error.message :
       error?.message === "WEBHOOK_BODY_TOO_LARGE" ? error.message :

@@ -74,3 +74,11 @@ The Vercel `petease-api` project has the Sandbox variables scoped to Preview dep
 - CJ product, inventory, shipping, and order-status integrations are read-only.
 - No real customer payments, live orders, or supplier orders are accepted or submitted.
 - Do not merge the development pull request or enable live services as part of routine testing.
+
+## Sandbox CJ submission (disabled by default)
+
+`POST /api/admin-cj-submit` (admin bearer token, no browser origin) with `{orderId, action: "submit"|"sync"}`.
+Automatic submission after a verified PayPal capture runs only when all of these Preview env vars are set:
+`CJ_ORDER_SUBMISSION_ENABLED=true`, `CJ_LOGISTIC_NAME` (`CJPacket Ordinary` or `YunExpress Ordinary`),
+`CJ_FACTORY_FULFILLMENT_CONFIRMED=true` (only after CJ confirms factory-stock ordering in writing), `CJ_ORIGIN` (default `CN`).
+Orders are always sent with `isSandbox: 1`. Run `db/migrations/002_cj_orders_and_buyer_email.sql` on the Neon sandbox branch first.
