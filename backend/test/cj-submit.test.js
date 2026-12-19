@@ -3,13 +3,15 @@ const assert = require("node:assert/strict");
 const db = require("../lib/db");
 const product = require("../lib/product");
 const { maybeSubmit, syncTracking, MAX_ATTEMPTS } = require("../lib/cj-submit");
+const { createCjClient, ORDER_CREATION_APPROVAL } = require("../lib/cj-client");
 
-const ENV = ["CJ_ORDER_SUBMISSION_ENABLED", "CJ_API_KEY", "CJ_LOGISTIC_NAME", "CJ_ORIGIN", "CJ_FACTORY_FULFILLMENT_CONFIRMED"];
+const ENV = ["CJ_ORDER_CREATION_APPROVAL", "CJ_ORDER_SUBMISSION_ENABLED", "CJ_API_KEY", "CJ_LOGISTIC_NAME", "CJ_ORIGIN", "CJ_FACTORY_FULFILLMENT_CONFIRMED"];
 const saved = { query: db.query, env: Object.fromEntries(ENV.map(k => [k, process.env[k]])) };
 test.afterEach(() => { db.query = saved.query;
   for (const [k, v] of Object.entries(saved.env)) v === undefined ? delete process.env[k] : process.env[k] = v; });
 
-function enable({ factory = "true" } = {}) {
+function enable({ factory = "true", live = true } = {}) {
+  if (live) process.env.CJ_ORDER_CREATION_APPROVAL = ORDER_CREATION_APPROVAL; else delete process.env.CJ_ORDER_CREATION_APPROVAL;
   Object.assign(process.env, { CJ_ORDER_SUBMISSION_ENABLED: "true", CJ_API_KEY: "test-key",
     CJ_LOGISTIC_NAME: "CJPacket Ordinary", CJ_ORIGIN: "CN", CJ_FACTORY_FULFILLMENT_CONFIRMED: factory });
 }
@@ -27,11 +29,12 @@ function fakeDb({ paid = true, address = true } = {}) {
     }
     if (/UPDATE petease_sandbox_cj_orders SET status='pending'/.test(sql)) {
       const c = st.cj, manual = p[2];
-      if (!c || !["failed", "blocked"].includes(c.status) || !(c.attempts < p[1] || manual)) return { rows: [] };
+      if (!c || !(["failed", "blocked"].includes(c.status) || (manual && c.status === "dry_run")) || !(c.attempts < p[1] || manual)) return { rows: [] };
       c.status = "pending"; c.attempts++; return { rows: [{ id: 1, attempts: c.attempts }] };
     }
     if (/SELECT status, cj_order_id, attempts FROM petease_sandbox_cj_orders/.test(sql)) return { rows: st.cj ? [st.cj] : [] };
     if (/SET status=\$2, last_error_code=\$3/.test(sql)) { st.cj.status = p[1]; st.cj.error = p[2]; return { rows: [] }; }
+    if (/SET status='dry_run'/.test(sql)) { Object.assign(st.cj, { status: "dry_run", logistic: p[1], error: null }); return { rows: [] }; }
     if (/SET status='submitted'/.test(sql)) { Object.assign(st.cj, { status: "submitted", cj_order_id: p[1], logistic: p[2] }); return { rows: [] }; }
     if (/INSERT INTO petease_sandbox_order_events/.test(sql)) { st.events.push(p[2]); return { rows: [] }; }
     if (/JOIN petease_sandbox_cj_orders c/.test(sql)) return { rows: st.cj && st.cj.cj_order_id ? [{ id: 7, cj_order_id: st.cj.cj_order_id }] : [] };
@@ -121,4 +124,53 @@ test("tracking sync stores status and number, accepting only https tracking link
   await maybeSubmit("5O190127TN364715T", { cj });
   assert.deepEqual(await syncTracking("5O190127TN364715T", { cj }), { status: "synced", cjStatus: "SHIPPED", hasTracking: true });
   assert.equal(st.cj.tracking, "TRK1"); assert.equal(st.cj.url, "https://track.example/TRK1");
+});
+
+test("enabled without the adult approval value is a dry run: validated, recorded, never sent to CJ", async () => {
+  enable({ factory: "false", live: false }); const st = fakeDb(); const cj = fakeCj();
+  const r = await maybeSubmit("5O190127TN364715T", { cj });
+  assert.deepEqual(r, { status: "dry_run", warnings: ["factory_fulfillment_unconfirmed"] });
+  assert.equal(st.cj.status, "dry_run"); assert.equal(st.cj.cj_order_id, null);
+  assert.equal(cj.creates.length, 0);
+  assert.equal((await maybeSubmit("5O190127TN364715T", { cj })).duplicate, true); // duplicate webhook
+  assert.equal(cj.creates.length, 0);
+});
+
+test("dry run still blocks unpaid orders and bad carriers", async () => {
+  enable({ live: false }); process.env.CJ_LOGISTIC_NAME = "LuWei"; const st = fakeDb({ paid: false });
+  await maybeSubmit("5O190127TN364715T", { cj: fakeCj() });
+  assert.equal(st.cj.status, "blocked"); assert.match(st.cj.error, /payment_not_completed.*logistic_name_not_allowed/);
+});
+
+test("an admin can re-run a dry run, and once approved can promote it to a real sandbox submission", async () => {
+  enable({ live: false }); const st = fakeDb(); const cj = fakeCj();
+  await maybeSubmit("5O190127TN364715T", { cj });
+  assert.equal(st.cj.status, "dry_run");
+  enable({ live: true });
+  assert.equal((await maybeSubmit("5O190127TN364715T", { cj })).duplicate, true);   // webhook retry cannot promote it
+  assert.equal(cj.creates.length, 0);
+  assert.equal((await maybeSubmit("5O190127TN364715T", { cj, manual: true })).status, "submitted");
+  assert.equal(cj.creates.length, 1);
+});
+
+test("the CJ client refuses to create orders without approval or without isSandbox=1, before any network call", async () => {
+  let fetched = 0; const realFetch = global.fetch; global.fetch = async () => { fetched++; throw new Error("no network"); };
+  try {
+    const client = createCjClient("test-key");
+    delete process.env.CJ_ORDER_CREATION_APPROVAL;
+    await assert.rejects(client.createOrder({ isSandbox: 1 }), /CJ_ORDER_CREATION_NOT_APPROVED/);
+    process.env.CJ_ORDER_CREATION_APPROVAL = "yes";
+    await assert.rejects(client.createOrder({ isSandbox: 1 }), /CJ_ORDER_CREATION_NOT_APPROVED/);
+    process.env.CJ_ORDER_CREATION_APPROVAL = ORDER_CREATION_APPROVAL;
+    await assert.rejects(client.createOrder({ isSandbox: 0 }), /CJ_ORDER_CREATION_NOT_APPROVED/);
+    await assert.rejects(client.createOrder(null), /CJ_ORDER_CREATION_NOT_APPROVED/);
+    assert.equal(fetched, 0);
+  } finally { global.fetch = realFetch; }
+});
+
+test("inventory errors are stored as a fixed safe code, never a raw error message", async () => {
+  enable(); const st = fakeDb(); const cj = fakeCj();
+  cj.getVariantStock = async () => { throw new Error("fetch failed https://secret.example/?key=abc"); };
+  await maybeSubmit("5O190127TN364715T", { cj });
+  assert.equal(st.cj.error, "CJ_INVENTORY_UNAVAILABLE");
 });

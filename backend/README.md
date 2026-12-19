@@ -75,10 +75,14 @@ The Vercel `petease-api` project has the Sandbox variables scoped to Preview dep
 - No real customer payments, live orders, or supplier orders are accepted or submitted.
 - Do not merge the development pull request or enable live services as part of routine testing.
 
-## Sandbox CJ submission (disabled by default)
+## Sandbox CJ submission (off by default, dry-run unless an adult approves)
 
-`POST /api/admin-cj-submit` (admin bearer token, no browser origin) with `{orderId, action: "submit"|"sync"}`.
-Automatic submission after a verified PayPal capture runs only when all of these Preview env vars are set:
-`CJ_ORDER_SUBMISSION_ENABLED=true`, `CJ_LOGISTIC_NAME` (`CJPacket Ordinary` or `YunExpress Ordinary`),
-`CJ_FACTORY_FULFILLMENT_CONFIRMED=true` (only after CJ confirms factory-stock ordering in writing), `CJ_ORIGIN` (default `CN`).
-Orders are always sent with `isSandbox: 1`. Run `db/migrations/002_cj_orders_and_buyer_email.sql` on the Neon sandbox branch first.
+See `SANDBOX_TEST.md` for the exact migration and supervised-test steps.
+
+| `CJ_ORDER_SUBMISSION_ENABLED` | `CJ_ORDER_CREATION_APPROVAL` | Result after a verified payment |
+|---|---|---|
+| unset / not `true` | any | Nothing. CJ is never contacted. |
+| `true` | unset or any other value | **Dry run.** Validates address, stock (read-only CJ call) and carrier, stores status `dry_run`. Never calls CJ order creation. |
+| `true` | exact approval phrase in `lib/cj-client.js` | Sends one `isSandbox: 1` order to CJ. Needs an adult's approval. |
+
+`POST /api/admin-cj-submit` (admin bearer token, no browser origin) with `{orderId, action: "submit"|"sync"}` retries or syncs tracking.

@@ -35,10 +35,13 @@ module.exports = async function handler(req, res) {
 
   try {
     const result = await db.query(
-      `SELECT paypal_order_id, sku, quantity, currency, amount,
-              payment_status, supplier_status, created_at, updated_at, captured_at
-       FROM petease_sandbox_orders
-       WHERE paypal_order_id = $1`,
+      `SELECT o.paypal_order_id, o.sku, o.quantity, o.currency, o.amount,
+              o.payment_status, o.supplier_status, o.created_at, o.updated_at, o.captured_at,
+              c.status AS cj_status, c.attempts AS cj_attempts, c.last_error_code AS cj_error_code,
+              c.cj_order_id, c.tracking_number AS cj_tracking_number
+       FROM petease_sandbox_orders o
+       LEFT JOIN petease_sandbox_cj_orders c ON c.order_id = o.id
+       WHERE o.paypal_order_id = $1`,
       [orderId]
     );
     const order = result.rows[0];
@@ -59,7 +62,14 @@ module.exports = async function handler(req, res) {
         supplierStatus: order.supplier_status,
         createdAt: order.created_at || null,
         updatedAt: order.updated_at || null,
-        capturedAt: order.captured_at || null
+        capturedAt: order.captured_at || null,
+        cj: order.cj_status ? {
+          status: order.cj_status,
+          attempts: Number(order.cj_attempts),
+          errorCode: order.cj_error_code || null,
+          orderId: order.cj_order_id || null,
+          trackingNumber: order.cj_tracking_number || null
+        } : null
       }
     });
   } catch (error) {

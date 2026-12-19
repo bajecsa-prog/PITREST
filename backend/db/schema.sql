@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS petease_sandbox_cj_orders (
   cj_order_number TEXT NOT NULL UNIQUE,
   cj_order_id TEXT UNIQUE,
   status TEXT NOT NULL DEFAULT 'pending'
-    CHECK (status IN ('pending', 'submitted', 'failed', 'blocked')),
+    CHECK (status IN ('pending', 'dry_run', 'submitted', 'failed', 'blocked')),
   attempts INTEGER NOT NULL DEFAULT 0,
   last_error_code TEXT,
   logistic_name TEXT,

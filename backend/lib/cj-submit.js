@@ -3,9 +3,18 @@
 // Idempotent: one row per order (UNIQUE order_id), one CJ orderNumber per order, bounded retries.
 const db = require("./db");
 const product = require("./product");
-const { createCjClient } = require("./cj-client");
+const { createCjClient, ORDER_CREATION_APPROVAL } = require("./cj-client");
 const { buildCjOrderPayload } = require("./cj-fulfillment");
 const MAX_ATTEMPTS = 3;
+
+// off      : nothing happens (default)
+// dry_run  : validates everything and records what WOULD be sent; never calls CJ order creation
+// live     : only with the explicit adult approval value; payload is still always isSandbox=1
+function submissionMode(env) {
+  if (env.CJ_ORDER_SUBMISSION_ENABLED !== "true") return "off";
+  return env.CJ_ORDER_CREATION_APPROVAL === ORDER_CREATION_APPROVAL ? "live" : "dry_run";
+}
+const safeCode = (error, fallback) => (error && /^CJ_[A-Z_]{3,40}$/.test(String(error.message))) ? error.message : fallback;
 
 async function recordEvent(orderRowId, id, type, summary) {
   await db.query(
@@ -23,7 +32,7 @@ async function finish(order, status, code, attempts) {
   return { status, code };
 }
 
-async function submit(paypalOrderId, { manual, cj }) {
+async function submit(paypalOrderId, { manual, cj, mode }) {
   const loaded = await db.query(
     `SELECT o.id, o.sku, o.quantity, o.payment_status, o.paypal_capture_id,
             a.full_name, a.line1, a.line2, a.city, a.state, a.postal_code, a.country_code
@@ -42,7 +51,8 @@ async function submit(paypalOrderId, { manual, cj }) {
     claimed = await db.query(
       `UPDATE petease_sandbox_cj_orders SET status='pending', attempts=attempts+1, updated_at=NOW()
        WHERE order_id=$1
-         AND (status IN ('failed','blocked') OR (status='pending' AND updated_at < NOW() - INTERVAL '10 minutes'))
+         AND (status IN ('failed','blocked') OR ($3::boolean AND status='dry_run')
+              OR (status='pending' AND updated_at < NOW() - INTERVAL '10 minutes'))
          AND (attempts < $2 OR $3::boolean)
        RETURNING id, attempts`, [row.id, MAX_ATTEMPTS, !!manual]);
   }
@@ -61,11 +71,21 @@ async function submit(paypalOrderId, { manual, cj }) {
 
   let stock = {};
   try { stock = await cj.getVariantStock(product.cjProductId, product.cjVariantId); }
-  catch (error) { return finish(order, "failed", (error && error.message) || "CJ_INVENTORY_UNAVAILABLE", attempts); }
+  catch (error) { return finish(order, "failed", safeCode(error, "CJ_INVENTORY_UNAVAILABLE"), attempts); }
 
   const built = buildCjOrderPayload({ order, address, variant: { vid: product.cjVariantId, stock: stock[origin] },
-    logisticName, origin, factoryFulfillmentConfirmed: env.CJ_FACTORY_FULFILLMENT_CONFIRMED === "true" });
+    logisticName, origin, factoryFulfillmentConfirmed: mode === "dry_run" || env.CJ_FACTORY_FULFILLMENT_CONFIRMED === "true" });
   if (!built.ok) return finish(order, "blocked", built.blockers.join(","), attempts);
+
+  if (mode !== "live") {
+    const warnings = origin === "CN" && env.CJ_FACTORY_FULFILLMENT_CONFIRMED !== "true" ? ["factory_fulfillment_unconfirmed"] : [];
+    await db.query(
+      `UPDATE petease_sandbox_cj_orders SET status='dry_run', logistic_name=$2, last_error_code=NULL, updated_at=NOW() WHERE order_id=$1`,
+      [order.id, logisticName]);
+    await recordEvent(order.id, "cj-dry_run-" + order.id + "-" + attempts, "sandbox.cj.dry_run",
+      { status: "dry_run", attempts, logisticName, origin, productLines: built.payload.products.length, warnings });
+    return { status: "dry_run", warnings };
+  }
 
   let result;
   try { result = await cj.createOrder(built.payload); }
@@ -83,9 +103,10 @@ async function submit(paypalOrderId, { manual, cj }) {
 
 async function maybeSubmit(paypalOrderId, opts = {}) {
   const env = process.env;
-  if (env.CJ_ORDER_SUBMISSION_ENABLED !== "true") return { status: "disabled" };
-  if (!env.CJ_API_KEY) return { status: "not_configured" };
-  return submit(paypalOrderId, { manual: !!opts.manual, cj: opts.cj || createCjClient(env.CJ_API_KEY) });
+  const mode = submissionMode(env);
+  if (mode === "off") return { status: "disabled" };
+  if (!env.CJ_API_KEY && !opts.cj) return { status: "not_configured" };
+  return submit(paypalOrderId, { manual: !!opts.manual, mode, cj: opts.cj || createCjClient(env.CJ_API_KEY) });
 }
 
 // Copies CJ status and tracking onto the stored order. Read-only toward CJ.
@@ -105,4 +126,4 @@ async function syncTracking(paypalOrderId, opts = {}) {
   return { status: "synced", cjStatus: detail.orderStatus || null, hasTracking: !!detail.trackNumber };
 }
 
-module.exports = { maybeSubmit, syncTracking, MAX_ATTEMPTS };
+module.exports = { maybeSubmit, syncTracking, submissionMode, MAX_ATTEMPTS };
