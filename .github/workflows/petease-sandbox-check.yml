@@ -1,0 +1,65 @@
+name: PetEase sandbox code checks
+
+on:
+  pull_request:
+    paths:
+      - "app.js"
+      - "index.html"
+      - "backend/**"
+      - ".github/workflows/petease-sandbox-check.yml"
+  push:
+    branches:
+      - paypal-sandbox-checkout
+    paths:
+      - "app.js"
+      - "index.html"
+      - "backend/**"
+      - ".github/workflows/petease-sandbox-check.yml"
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install backend dependencies
+        run: npm --prefix backend install --ignore-scripts
+      - name: Run backend unit tests
+        run: npm --prefix backend test
+      - name: Check storefront JavaScript syntax
+        run: node --check app.js
+      - name: Check sandbox API syntax
+        run: |
+          node --check backend/lib/db.js
+          node --check backend/lib/shipping-address.js
+          node --check backend/lib/cj-fulfillment.js
+          node --check backend/lib/notifications.js
+          node --check backend/lib/order-address.js
+          node --check backend/lib/product.js
+          node --check backend/lib/product-verify.js
+          node --check backend/lib/cj-client.js
+          node --check backend/lib/cj-submit.js
+          node --check backend/api/admin-cj-submit.js
+          node --check backend/api/health.js
+          node --check backend/api/admin-order-status.js
+          node --check backend/api/paypal-config.js
+          node --check backend/api/paypal-create-order.js
+          node --check backend/api/paypal-capture-order.js
+          node --check backend/api/paypal-refund-order.js
+          node --check backend/api/paypal-webhook.js
+          node --check backend/api/orders.js
+          node --check backend/api/cj-health.js
+          node --check backend/api/cj-product.js
+          node --check backend/api/cj-order-status.js
+      - name: Confirm production checkout stays disabled
+        run: |
+          grep -q 'CHECKOUT_NOT_CONFIGURED' backend/api/orders.js
+          grep -q 'checkout.disabled = true' app.js
+          grep -q 'if (!isSandboxPreview) return;' app.js
+          grep -q "CHECK (environment = 'sandbox')" backend/db/schema.sql
+          grep -q 'PAYPAL_SANDBOX_REFUNDS_ENABLED' backend/api/paypal-refund-order.js
+          ! grep -R -q 'api-m.paypal.com' backend/api/paypal-*.js

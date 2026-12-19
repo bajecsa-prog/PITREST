@@ -141,3 +141,25 @@
 /* Keyboard skip link for accessible navigation */
 .skip-link{position:absolute;left:12px;top:-60px;z-index:100;padding:10px 14px;border-radius:8px;background:var(--ink);color:#fff;font-size:13px;font-weight:700;box-shadow:0 5px 18px #0002}
 .skip-link:focus{top:12px}
+
+/* Policy pages */
+.policy{max-width:760px;padding-top:48px;padding-bottom:72px}
+.policy h1{font:800 clamp(32px,6vw,48px)/1.1 var(--display);letter-spacing:-1.5px;margin:12px 0 16px}
+.policy h2{font:700 20px/1.3 var(--display);margin:34px 0 8px}
+.policy p,.policy li{color:#4f4943;line-height:1.75}
+.policy ul,.policy ol{padding-left:22px}
+.policy a{color:var(--orange);text-decoration:underline}
+.policy-note{background:var(--peach);border:1px solid #f6d9c3;border-radius:10px;padding:14px 16px;font-size:14px}
+.policy .muted{font-size:13px}
+.footer-inner>div.policy-links,.footer-inner>div.footer-links{flex-wrap:wrap}
+.footer-links{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;font-weight:700}
+@media(max-width:760px){.policy{padding-top:30px;padding-bottom:48px}.footer-inner>div{flex-wrap:wrap;gap:12px 18px}.button,.cart-open,.menu{min-height:44px}.menu{min-width:44px}}
+
+
+/* Mobile cart drawer: contain touch scrolling and prevent page rubber-band behind it. */
+html.cart-is-open,
+body.cart-is-open{overflow:hidden;overscroll-behavior:none}
+.cart-panel{bottom:0;max-height:100dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.cart-body{min-height:0;overscroll-behavior:contain}
+.shade{overscroll-behavior:none;touch-action:pan-x pan-y}
+@supports not (height:100dvh){.cart-panel{height:100vh}}
